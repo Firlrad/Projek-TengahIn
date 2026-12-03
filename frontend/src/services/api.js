@@ -61,25 +61,138 @@ const calculateHaversineKm = (lat1, lon1, lat2, lon2) => {
   return R * c;
 };
 
+// Hill Climbing memanggil OSRM puluhan kali, jadi butuh waktu jauh lebih lama dari health check.
+const CALCULATE_TIMEOUT_MS = 180000;
+
+const fairnessLabel = (diffMinutes) => {
+  if (diffMinutes > 8) return 'Cukup Adil';
+  if (diffMinutes > 5) return 'Adil';
+  return 'Sangat Adil';
+};
+
+// Ubah state frontend ke format MeetingPointRequest milik backend (schemas.py)
+const toBackendRequest = (payload) => {
+  const tags = payload.preferences || [];
+  return {
+    participants: payload.participants
+      .filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number')
+      .map((p, idx) => ({
+        id: String(p.id ?? idx + 1),
+        name: p.name || `Teman ${idx + 1}`,
+        address: p.address || null,
+        location: { lat: p.lat, lng: p.lng },
+      })),
+    transport_mode: payload.transportMode || 'driving',
+    category: payload.category || 'cafe',
+    radius: payload.radius || 800,
+    // Kunci yang dibaca rank_places() di scoring.py
+    preferences: {
+      power_sockets: tags.includes('colokan'),
+      wifi: tags.includes('wifi'),
+      budget_friendly: tags.includes('budget'),
+      open_24h: tags.includes('midnight'),
+    },
+  };
+};
+
+// Ubah MeetingPointResponse backend ke bentuk yang dipakai Workspace & MapView
+const fromBackendResponse = (data, payload) => {
+  const opt = data.optimal_point;
+
+  const routes = (data.participant_routes || []).map((r, idx) => {
+    const source = payload.participants.find((p) => String(p.id) === r.participant_id) || payload.participants[idx] || {};
+    const mins = Math.max(1, Math.round(r.duration_minutes));
+    return {
+      id: r.participant_id,
+      name: r.participant_name,
+      address: source.address || 'Lokasi',
+      duration: `${mins} mnt`,
+      distance: `${r.distance_km.toFixed(1)} km`,
+      distNum: r.distance_km,
+      durationNum: mins,
+      polyline: r.polyline,
+    };
+  });
+
+  const durations = routes.map((r) => r.durationNum);
+  const minDur = durations.length ? Math.min(...durations) : 0;
+  const maxDur = durations.length ? Math.max(...durations) : 0;
+  const maxDiff = maxDur - minDur;
+
+  const recommendations = (data.recommendations || []).map((p) => {
+    const facilities = [
+      p.has_wifi && 'Wi-Fi',
+      p.has_power_sockets && 'Colokan',
+      p.is_budget_friendly && 'Ramah kantong',
+      p.is_24_hours && 'Buka 24 jam',
+    ].filter(Boolean);
+    const dLat = p.lat - opt.lat;
+    const dLng = p.lng - opt.lng;
+    return {
+      name: p.name,
+      dist: `${Math.round(p.distance_meters)} m`,
+      score: `${Math.round(p.score)}% Match`,
+      // Alamat OSM panjang sekali; cukup jalan + kelurahan (bagian setelah nama tempat)
+      note: [
+        facilities.join(' · ') || 'Fasilitas belum tercatat di OpenStreetMap',
+        p.address?.split(',').map((s) => s.trim()).filter((s) => s && s !== p.name && !/^RW\s/.test(s)).slice(0, 2).join(', '),
+      ].filter(Boolean).join(' — '),
+      tags: [
+        p.has_power_sockets && 'colokan',
+        p.has_wifi && 'wifi',
+        p.is_budget_friendly && 'budget',
+        p.is_24_hours && 'midnight',
+      ].filter(Boolean),
+      lat: p.lat,
+      lng: p.lng,
+      x: 50 + dLng * 3000,
+      y: 50 + dLat * 3000,
+    };
+  });
+
+  return {
+    optimal_point: {
+      name: opt.name,
+      lat: opt.lat,
+      lng: opt.lng,
+      fairness_score: fairnessLabel(maxDiff),
+      max_diff_minutes: maxDiff,
+      min_duration_minutes: minDur,
+      max_duration_minutes: maxDur,
+    },
+    participant_routes: routes,
+    recommendations,
+  };
+};
+
 // Mode Cerdas: Mencoba menghubungkan ke backend terlebih dahulu.
-// Jika endpoint backend belum online, otomatis beralih ke simulasi matematika riil.
+// Jika backend gagal, otomatis beralih ke simulasi dan mengembalikan alasan kegagalannya.
 export const calculateWithFallback = async (payload, forceSimulation = false) => {
+  let fallbackReason = null;
+
   if (!forceSimulation) {
     try {
-      let response;
-      try {
-        response = await apiClient.post('/api/find-meeting-point', payload);
-      } catch {
-        response = await apiClient.post('/api/calculate-meeting-point', payload);
-      }
-      if (response && response.data && (response.data.optimal_point || response.data.optimalPoint)) {
+      const response = await apiClient.post('/api/find-meeting-point', toBackendRequest(payload), {
+        timeout: CALCULATE_TIMEOUT_MS,
+      });
+      if (response?.data?.optimal_point) {
         return {
-          data: response.data,
+          data: fromBackendResponse(response.data, payload),
           isSimulated: false,
         };
       }
+      fallbackReason = 'Respons backend tidak lengkap.';
     } catch (err) {
-      console.warn('Backend live API belum aktif, beralih ke Mode Simulasi Cerdas:', err.message);
+      const detail = err.response?.data?.detail;
+      fallbackReason =
+        err.code === 'ECONNABORTED'
+          ? 'Backend terlalu lama merespons.'
+          : typeof detail === 'string'
+            ? detail
+            : err.response
+              ? `Backend menolak permintaan (HTTP ${err.response.status}).`
+              : 'Backend tidak bisa dihubungi.';
+      console.warn('Backend gagal, beralih ke Mode Simulasi:', err.message, detail);
     }
   }
 
@@ -175,6 +288,7 @@ export const calculateWithFallback = async (payload, forceSimulation = false) =>
 
   return {
     isSimulated: true,
+    fallbackReason,
     data: {
       optimal_point: {
         name: optimalAreaName,
