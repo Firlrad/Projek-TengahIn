@@ -1,9 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Navigation,
-  Sparkles,
   MapPin,
-  Users,
   Car,
   Bike,
   Footprints,
@@ -13,38 +10,28 @@ import {
   Search,
   Crosshair,
   Trash2,
-  UserPlus,
+  Plus,
   ArrowLeft,
-  HelpCircle,
   X,
-  Scale,
-  Maximize2,
-  CheckCircle2,
-  AlertCircle,
-  ChevronDown,
-  ChevronUp,
-  RotateCcw,
-  Share2,
-  Copy,
   Check,
-  ExternalLink,
-  Compass,
+  Copy,
+  ArrowUpRight,
+  AlertCircle,
   Zap,
   Wifi,
   Moon,
   Wallet,
-  History,
+  Clock,
+  Fuel,
   PanelLeftClose,
   PanelLeft,
-  Calendar,
-  Clock,
-  Layers,
-  Fuel,
-  Coins,
-  Loader2
+  Loader2,
+  HelpCircle,
+  ArrowRight
 } from 'lucide-react';
 import { calculateWithFallback, reverseGeocode } from '../services/api';
 import MapView from './MapView';
+import { Logo, LINE_COLORS } from './brand';
 
 const SURABAYA_SUGGESTIONS = [
   { name: 'ITS Sukolilo, Surabaya Timur', lat: -7.28197, lng: 112.79532 },
@@ -513,237 +500,215 @@ Dihitung adil menggunakan TengahIn.`;
     setTimeout(() => setCopiedToast(false), 2500);
   };
 
+  const lineColor = (idx) => LINE_COLORS[idx % LINE_COLORS.length];
+
+  const parseMins = (s) => parseFloat(String(s)) || 0;
+  const maxRouteMins = Math.max(1, ...calculationResult.routes.map((r) => parseMins(r.duration)));
+
+  const TABS = [
+    { key: 'input', num: '01', label: 'Peserta' },
+    { key: 'results', num: '02', label: 'Hasil' },
+    { key: 'history', num: '03', label: `Riwayat · ${historySessions.length}` }
+  ];
+
+  const TRANSPORT = [
+    { key: 'driving', label: 'Motor / mobil', Icon: Car },
+    { key: 'cycling', label: 'Sepeda', Icon: Bike },
+    { key: 'walking', label: 'Jalan kaki', Icon: Footprints }
+  ];
+
+  const CATEGORIES = [
+    { key: 'cafe', label: 'Kafe', Icon: Coffee },
+    { key: 'restaurant', label: 'Resto', Icon: UtensilsCrossed },
+    { key: 'park', label: 'Taman', Icon: Trees }
+  ];
+
+  const STUDENT_TAGS = [
+    { key: 'colokan', label: 'Banyak colokan', Icon: Zap },
+    { key: 'wifi', label: 'Wi-Fi kencang', Icon: Wifi },
+    { key: 'midnight', label: 'Buka sampai malam', Icon: Moon },
+    { key: 'budget', label: 'Di bawah 25rb', Icon: Wallet }
+  ];
+
   return (
-    <div className="min-h-screen flex flex-col-reverse lg:flex-row bg-slate-50 text-slate-800 font-body animate-fade-in overflow-hidden relative">
-      
-      {/* ================= LEFT SIDEBAR (Collapsible Desktop & Mobile) ================= */}
+    <div className="h-screen flex flex-col-reverse lg:flex-row bg-paper text-ink font-body animate-fade-in overflow-hidden relative">
+
+      {/* ================= SIDEBAR ================= */}
       <aside
-        className={`w-full lg:w-[440px] shrink-0 bg-white border-t lg:border-t-0 lg:border-r border-slate-200 flex flex-col h-[65vh] lg:h-screen shadow-lg z-20 transition-all duration-300 ease-in-out ${
+        className={`w-full lg:w-[440px] shrink-0 bg-paper-50 border-t-2 lg:border-t-0 lg:border-r-2 border-ink flex flex-col h-[62vh] lg:h-screen z-20 transition-all duration-300 ease-in-out ${
           sidebarOpen ? 'translate-y-0 lg:translate-x-0' : 'translate-y-full lg:-ml-[440px] pointer-events-none opacity-0'
         }`}
       >
-        {/* Sidebar Header */}
-        <header className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-white/95 backdrop-blur-xs sticky top-0 z-30">
-          <div className="flex items-center gap-2.5">
+        {/* Header */}
+        <header className="px-4 h-16 border-b-2 border-ink flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2">
             <button
               onClick={onBackToHome}
-              className="p-1.5 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-slate-100 transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              title="Kembali ke Beranda"
+              className="w-9 h-9 rounded-md flex items-center justify-center hover:bg-paper-200 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+              title="Kembali ke beranda"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
-                <Navigation className="w-4 h-4" />
-              </div>
-              <div>
-                <span className="font-headline font-bold text-lg text-slate-900 leading-tight">TengahIn</span>
-                <span className="text-[10px] text-slate-400 block -mt-0.5">Workspace Titik Temu</span>
-              </div>
-            </div>
+            <Logo size={28} />
+            <span className="font-display font-extrabold text-lg tracking-tight">
+              tengah<span className="text-signal">in</span>
+            </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {/* Simulation Toggle */}
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setForceSimulation(!forceSimulation)}
-              title="Klik untuk beralih antara Mode Simulasi dan Backend Live"
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold border transition ${
-                forceSimulation
-                  ? 'bg-amber-50 text-amber-800 border-amber-200'
-                  : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              }`}
+              title="Ganti antara mode simulasi dan backend live"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border-[1.5px] border-ink/25 hover:border-ink font-mono text-[11px] font-medium transition"
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${forceSimulation ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'}`}></span>
-              <span>{forceSimulation ? 'Simulasi' : 'Live API'}</span>
+              <span className={`w-2 h-2 rounded-sm ${forceSimulation ? 'bg-line-yellow' : 'bg-mint animate-pulse'}`}></span>
+              {forceSimulation ? 'SIMULASI' : 'LIVE API'}
             </button>
-
             <button
               type="button"
               onClick={() => setShowAiModal(true)}
-              className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              title="Cara Kerja Logika AI"
+              className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-paper-200 transition"
+              title="Cara hitungnya"
             >
-              <Sparkles className="w-4 h-4 text-indigo-600" />
+              <HelpCircle className="w-[18px] h-[18px]" />
             </button>
-
-            {/* Collapse Sidebar Button */}
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
-              title="Sembunyikan Panel (Peta Penuh)"
+              className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-paper-200 transition"
+              title="Sembunyikan panel"
             >
-              <PanelLeftClose className="w-4 h-4" />
+              <PanelLeftClose className="w-[18px] h-[18px]" />
             </button>
           </div>
         </header>
 
-        {/* Sidebar Body */}
-        <div className="flex-1 flex flex-col overflow-y-auto divide-y divide-slate-100">
-          
-          {/* 3 Tabs Switcher */}
-          <div className="p-3.5 pb-0">
-            <div role="tablist" className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold">
+        {/* Tabs */}
+        <div role="tablist" className="grid grid-cols-3 border-b-2 border-ink shrink-0">
+          {TABS.map((t, i) => {
+            const active = activeTab === t.key;
+            return (
               <button
+                key={t.key}
                 type="button"
                 role="tab"
-                aria-selected={activeTab === 'input'}
-                onClick={() => setActiveTab('input')}
-                className={`inline-flex items-center justify-center gap-1 py-2 px-2 rounded-lg transition-all text-[11px] sm:text-xs ${
-                  activeTab === 'input'
-                    ? 'bg-white text-indigo-700 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-900'
+                aria-selected={active}
+                onClick={() => setActiveTab(t.key)}
+                className={`relative py-3 text-left px-4 transition-colors ${i > 0 ? 'border-l-2 border-ink' : ''} ${
+                  active ? 'bg-ink text-paper' : 'hover:bg-paper-200'
                 }`}
               >
-                <MapPin className="w-3.5 h-3.5" />
-                <span>Input</span>
+                <span className={`block font-mono text-[10px] ${active ? 'text-signal' : 'text-ink-500'}`}>{t.num}</span>
+                <span className="block text-sm font-semibold truncate">{t.label}</span>
               </button>
+            );
+          })}
+        </div>
 
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'results'}
-                onClick={() => setActiveTab('results')}
-                className={`inline-flex items-center justify-center gap-1 py-2 px-2 rounded-lg transition-all text-[11px] sm:text-xs ${
-                  activeTab === 'results'
-                    ? 'bg-white text-indigo-700 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>Hasil</span>
-              </button>
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto scroll-thin">
 
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'history'}
-                onClick={() => setActiveTab('history')}
-                className={`inline-flex items-center justify-center gap-1 py-2 px-2 rounded-lg transition-all text-[11px] sm:text-xs ${
-                  activeTab === 'history'
-                    ? 'bg-white text-indigo-700 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                <History className="w-3.5 h-3.5 text-slate-500" />
-                <span>Riwayat ({historySessions.length})</span>
-              </button>
-            </div>
-          </div>
-
-          {/* TAB 1: INPUT LOKASI */}
+          {/* ---------- TAB: INPUT ---------- */}
           {activeTab === 'input' && !isLoading && (
-            <div className="p-4 sm:p-5 flex flex-col gap-6 animate-fade-in">
-              
-              {/* Simulation Mode Info Banner */}
+            <div className="animate-fade-in">
               {forceSimulation && (
-                <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-800 text-xs flex items-start gap-2 animate-fade-in">
-                  <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div className="leading-relaxed">
-                    <strong>Mode Simulasi Frontend:</strong> Input alamat terhubung ke OpenStreetMap &amp; kalkulasi berjalan otomatis secara lokal.
-                  </div>
+                <div className="mx-4 mt-4 px-3 py-2.5 rounded-md bg-line-yellow/15 border-[1.5px] border-line-yellow text-xs leading-relaxed">
+                  <strong className="font-semibold">Mode simulasi.</strong> Pencarian alamat tetap pakai OpenStreetMap, tapi hitungannya jalan di browser (jarak Haversine).
                 </div>
               )}
 
-              {/* Error Alert */}
               {errorMessage && (
-                <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2.5 animate-fade-in">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <div className="mx-4 mt-4 px-3 py-2.5 rounded-md bg-signal-soft border-[1.5px] border-signal text-signal-dark text-xs flex items-start gap-2 animate-fade-in">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-px" />
                   <span>{errorMessage}</span>
                 </div>
               )}
 
-              {/* Section: Daftar Peserta */}
-              <section className="flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
-                    <Users className="w-4 h-4 text-indigo-600" />
-                    <span>Titik Berangkat Teman</span>
-                  </div>
-                  <span className="text-xs font-mono font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
-                    {participants.length} orang
-                  </span>
+              {/* Participants */}
+              <section className="px-4 pt-5 pb-6">
+                <div className="flex items-baseline justify-between mb-4">
+                  <h3 className="font-display font-bold text-lg">Siapa aja yang ikut?</h3>
+                  <span className="font-mono text-xs text-ink-500">{participants.length} orang</span>
                 </div>
 
-                <div className="flex flex-col gap-3">
+                <ol className="relative">
                   {participants.map((p, idx) => (
-                    <div
-                      key={p.id}
-                      className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col gap-2 hover:border-slate-300 transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 flex-1">
-                          <span className={`w-2.5 h-2.5 rounded-full ${p.color} shrink-0`}></span>
-                          <input
-                            type="text"
-                            value={p.name}
-                            onChange={(e) => updateParticipant(idx, 'name', e.target.value)}
-                            placeholder="Nama teman"
-                            className="w-full text-xs font-bold text-slate-800 bg-transparent border-none p-0 focus:ring-0 placeholder:text-slate-400"
-                          />
-                        </div>
+                    <li key={p.id} className="relative pl-11 pb-4 last:pb-0">
+                      {/* connector line */}
+                      {idx < participants.length - 1 && (
+                        <span className="absolute left-[15px] top-8 bottom-0 w-[3px] bg-ink/15" aria-hidden="true" />
+                      )}
+                      {/* station dot */}
+                      <span
+                        className="absolute left-0 top-0.5 w-8 h-8 rounded-full border-[3px] border-ink flex items-center justify-center font-mono text-xs font-bold text-white"
+                        style={{ background: lineColor(idx) }}
+                      >
+                        {idx + 1}
+                      </span>
+
+                      <div className="flex items-center gap-2 h-9">
+                        <input
+                          type="text"
+                          value={p.name}
+                          onChange={(e) => updateParticipant(idx, 'name', e.target.value)}
+                          placeholder="Nama"
+                          aria-label={`Nama peserta ${idx + 1}`}
+                          className="flex-1 min-w-0 bg-transparent border-0 border-b-[1.5px] border-transparent hover:border-ink/20 focus:border-ink focus:outline-none focus:ring-0 px-0 py-1 font-semibold text-[15px] placeholder:text-ink-400"
+                        />
                         {participants.length > 2 && (
                           <button
                             type="button"
                             onClick={() => removeParticipant(idx)}
-                            title="Hapus teman"
-                            className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition"
+                            title="Hapus peserta"
+                            className="w-8 h-8 rounded-md text-ink-400 hover:text-signal hover:bg-signal-soft flex items-center justify-center transition"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         )}
                       </div>
 
-                      {/* Search Input with Live Nominatim OSM Autocomplete */}
-                      <div className="relative address-input-wrapper">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <div className="relative address-input-wrapper mt-1.5">
+                        <Search className="w-4 h-4 text-ink-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           type="text"
                           value={p.address}
                           onFocus={() => setActiveSuggestionIdx(idx)}
                           onChange={(e) => handleAddressTyping(idx, e.target.value)}
-                          placeholder="Ketik alamat kos, kampus, atau jalan..."
-                          className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-9 py-2 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition shadow-2xs"
+                          placeholder="Kos, kampus, atau nama jalan"
+                          aria-label={`Alamat berangkat ${p.name || 'peserta'}`}
+                          className="w-full rounded-md border-[1.5px] border-ink/25 bg-white pl-9 pr-10 py-2.5 text-sm placeholder:text-ink-400 focus:outline-none focus:border-ink focus:shadow-hard-sm transition"
                         />
                         <button
                           type="button"
                           onClick={() => handleUseMyLocation(idx)}
                           disabled={locatingIdx === idx}
-                          title={locatingIdx === idx ? 'Sedang mendeteksi GPS...' : 'Gunakan Lokasi GPS Saya'}
-                          className="w-7 h-7 rounded-lg text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center transition"
+                          title={locatingIdx === idx ? 'Lagi nyari sinyal GPS…' : 'Pakai lokasi GPS'}
+                          className="w-8 h-8 rounded text-ink-700 hover:bg-paper-200 disabled:opacity-50 absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center transition"
                         >
-                          {locatingIdx === idx ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
-                          ) : (
-                            <Crosshair className="w-3.5 h-3.5" />
-                          )}
+                          {locatingIdx === idx ? <Loader2 className="w-4 h-4 animate-spin" /> : <Crosshair className="w-4 h-4" />}
                         </button>
 
-                        {/* Autocomplete Dropdown (Live OSM + Popular spots) */}
                         {activeSuggestionIdx === idx && (
-                          <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 max-h-56 overflow-y-auto animate-fade-in divide-y divide-slate-100">
+                          <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-paper-50 border-2 border-ink rounded-md shadow-hard max-h-64 overflow-y-auto animate-fade-in">
                             {isSearchingGeocode && (
-                              <div className="px-3 py-2 text-xs text-slate-500 flex items-center gap-2">
-                                <Sparkles className="w-3.5 h-3.5 text-indigo-600 animate-spin" />
-                                <span>Mencari koordinat OpenStreetMap...</span>
+                              <div className="px-3 py-2.5 text-xs text-ink-500 flex items-center gap-2 border-b border-ink/10">
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                Nyari di OpenStreetMap…
                               </div>
                             )}
 
                             {liveGeocodeResults.length > 0 && (
                               <div>
-                                <p className="px-3 py-1 text-[10px] font-bold text-indigo-600 uppercase tracking-wider bg-indigo-50/50">
-                                  Hasil Pencarian Alamat Nyata
-                                </p>
+                                <p className="px-3 pt-2.5 pb-1 eyebrow !text-[10px]">Hasil pencarian</p>
                                 {liveGeocodeResults.map((item, sIdx) => (
                                   <button
                                     key={sIdx}
                                     type="button"
                                     onMouseDown={() => handlePickAddress(idx, item)}
-                                    className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2 transition-colors"
+                                    className="w-full text-left px-3 py-2 text-sm hover:bg-ink hover:text-paper flex items-center gap-2 transition-colors"
                                   >
-                                    <MapPin className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                                    <MapPin className="w-3.5 h-3.5 shrink-0" />
                                     <span className="truncate">{item.name}</span>
                                   </button>
                                 ))}
@@ -751,17 +716,15 @@ Dihitung adil menggunakan TengahIn.`;
                             )}
 
                             <div>
-                              <p className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/50">
-                                Rekomendasi Lokasi Populer
-                              </p>
+                              <p className="px-3 pt-2.5 pb-1 eyebrow !text-[10px]">Tempat populer</p>
                               {SURABAYA_SUGGESTIONS.map((sug, sIdx) => (
                                 <button
                                   key={sIdx}
                                   type="button"
                                   onMouseDown={() => handlePickAddress(idx, sug)}
-                                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2 transition-colors"
+                                  className="w-full text-left px-3 py-2 text-sm text-ink-700 hover:bg-ink hover:text-paper flex items-center gap-2 transition-colors"
                                 >
-                                  <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                  <MapPin className="w-3.5 h-3.5 shrink-0 opacity-50" />
                                   <span className="truncate">{sug.name}</span>
                                 </button>
                               ))}
@@ -769,180 +732,80 @@ Dihitung adil menggunakan TengahIn.`;
                           </div>
                         )}
                       </div>
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ol>
 
                 <button
                   type="button"
                   onClick={addParticipant}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border-2 border-dashed border-indigo-200 text-indigo-600 hover:bg-indigo-50/70 hover:border-indigo-300 font-semibold text-xs transition active:scale-98"
+                  className="mt-4 ml-11 inline-flex items-center gap-2 px-3 py-2 rounded-md border-[1.5px] border-dashed border-ink/40 text-sm font-semibold text-ink-700 hover:border-ink hover:text-ink hover:bg-paper-200 transition"
                 >
-                  <UserPlus className="w-4 h-4" />
-                  <span>+ Tambah Teman Lagi</span>
+                  <Plus className="w-4 h-4" />
+                  Tambah teman
                 </button>
               </section>
 
-              {/* Section: Preferensi Pertemuan */}
-              <section className="flex flex-col gap-4 pt-4 border-t border-slate-200">
-                <h3 className="text-sm font-bold text-slate-800">Preferensi Tempat Kumpul</h3>
+              {/* Preferences */}
+              <section className="px-4 py-6 border-t-2 border-ink/10 flex flex-col gap-5">
+                <h3 className="font-display font-bold text-lg">Preferensi</h3>
 
-                {/* Mode Transportasi */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Mode Transportasi Utama</span>
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setTransportMode('driving')}
-                      className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all ${
-                        transportMode === 'driving'
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-2xs'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Car className="w-3.5 h-3.5" />
-                      <span>Mobil/Motor</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setTransportMode('cycling')}
-                      className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all ${
-                        transportMode === 'cycling'
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-2xs'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Bike className="w-3.5 h-3.5" />
-                      <span>Sepeda</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setTransportMode('walking')}
-                      className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all ${
-                        transportMode === 'walking'
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-2xs'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Footprints className="w-3.5 h-3.5" />
-                      <span>Jalan Kaki</span>
-                    </button>
+                <Field label="Berangkat naik">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {TRANSPORT.map(({ key, label, Icon }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setTransportMode(key)}
+                        className={`chip justify-center ${transportMode === key ? 'chip-on' : 'chip-off'}`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        {label}
+                      </button>
+                    ))}
                   </div>
-                </div>
+                </Field>
 
-                {/* Kategori Tempat */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Suasana / Kategori</span>
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setCategory('cafe')}
-                      className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all ${
-                        category === 'cafe'
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-2xs'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Coffee className="w-3.5 h-3.5" />
-                      <span>Kafe Nugas</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setCategory('restaurant')}
-                      className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all ${
-                        category === 'restaurant'
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-2xs'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <UtensilsCrossed className="w-3.5 h-3.5" />
-                      <span>Restoran</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setCategory('park')}
-                      className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all ${
-                        category === 'park'
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-2xs'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Trees className="w-3.5 h-3.5" />
-                      <span>Taman</span>
-                    </button>
+                <Field label="Mau ke mana">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {CATEGORIES.map(({ key, label, Icon }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setCategory(key)}
+                        className={`chip justify-center ${category === key ? 'chip-on' : 'chip-off'}`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        {label}
+                      </button>
+                    ))}
                   </div>
-                </div>
+                </Field>
 
-                {/* Quick Student Filters */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Fasilitas Wajib Mahasiswa</span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => toggleStudentTag('colokan')}
-                      className={`inline-flex items-center justify-start gap-1.5 py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
-                        selectedStudentTags.includes('colokan')
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Zap className="w-3.5 h-3.5 text-amber-500" />
-                      <span>Banyak Colokan</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => toggleStudentTag('wifi')}
-                      className={`inline-flex items-center justify-start gap-1.5 py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
-                        selectedStudentTags.includes('wifi')
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Wifi className="w-3.5 h-3.5 text-indigo-500" />
-                      <span>Wi-Fi Kencang</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => toggleStudentTag('midnight')}
-                      className={`inline-flex items-center justify-start gap-1.5 py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
-                        selectedStudentTags.includes('midnight')
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Moon className="w-3.5 h-3.5 text-purple-500" />
-                      <span>Buka Larut / 24 Jam</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => toggleStudentTag('budget')}
-                      className={`inline-flex items-center justify-start gap-1.5 py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
-                        selectedStudentTags.includes('budget')
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Wallet className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Harga Ramah (&lt; 25k)</span>
-                    </button>
+                <Field label="Wajib ada">
+                  <div className="flex flex-wrap gap-1.5">
+                    {STUDENT_TAGS.map(({ key, label, Icon }) => {
+                      const on = selectedStudentTags.includes(key);
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => toggleStudentTag(key)}
+                          aria-pressed={on}
+                          className={`chip ${on ? 'chip-on' : 'chip-off'}`}
+                        >
+                          {on ? <Check className="w-3.5 h-3.5" /> : <Icon className="w-3.5 h-3.5" />}
+                          {label}
+                        </button>
+                      );
+                    })}
                   </div>
-                </div>
+                </Field>
 
-                {/* Radius Slider */}
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-600">Radius Pencarian Kafe</span>
-                    <span className="font-mono font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
-                      {radius} meter
-                    </span>
-                  </div>
+                <Field
+                  label="Radius cari tempat"
+                  right={<span className="font-mono text-sm font-bold">{radius >= 1000 ? `${(radius / 1000).toFixed(1)} km` : `${radius} m`}</span>}
+                >
                   <input
                     type="range"
                     min="200"
@@ -950,312 +813,243 @@ Dihitung adil menggunakan TengahIn.`;
                     step="100"
                     value={radius}
                     onChange={(e) => setRadius(Number(e.target.value))}
-                    className="w-full accent-indigo-600 cursor-pointer"
+                    className="range-ink w-full mt-2"
+                    aria-label="Radius pencarian tempat"
                   />
-                  <div className="flex justify-between text-[10px] font-mono text-slate-400">
-                    <span>200m (Dekat banget)</span>
-                    <span>2000m (Jangkauan luas)</span>
+                  <div className="flex justify-between font-mono text-[10px] text-ink-500 mt-2">
+                    <span>200 m</span>
+                    <span>2 km</span>
                   </div>
-                </div>
-
-                {/* Primary CTA Button */}
-                <button
-                  type="button"
-                  onClick={handleCalculate}
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-indigo-600 text-white font-bold text-sm shadow-md shadow-indigo-200 hover:bg-indigo-700 active:scale-98 transition-all mt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Hitung Titik Tengah Optimal</span>
-                </button>
+                </Field>
               </section>
             </div>
           )}
 
-          {/* LOADING STATE */}
+          {/* ---------- LOADING ---------- */}
           {isLoading && (
-            <div className="p-8 flex flex-col items-center justify-center gap-4 text-center my-auto animate-fade-in">
-              <div className="relative">
-                <div className="w-14 h-14 rounded-full bg-indigo-100 flex items-center justify-center">
-                  <Sparkles className="w-7 h-7 text-indigo-600 animate-spin" />
-                </div>
-                <div className="absolute inset-0 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin"></div>
-              </div>
-              <div>
-                <h4 className="font-bold text-base text-slate-900">
-                  {forceSimulation ? 'Simulasi AI Menghitung Rute Adil...' : 'Menghubungkan ke Backend AI...'}
-                </h4>
-                <p className="text-xs text-slate-500 mt-1 max-w-xs leading-relaxed">
-                  Mengecek estimasi jalan riil dengan OSRM &amp; meminimalkan perbedaan waktu perjalanan.
-                </p>
-              </div>
-
-              <div className="w-full flex flex-col gap-2 mt-2">
-                <div className="h-12 rounded-xl bg-slate-100 animate-pulse"></div>
-                <div className="h-16 rounded-xl bg-slate-100 animate-pulse"></div>
-                <div className="h-16 rounded-xl bg-slate-100 animate-pulse"></div>
-              </div>
+            <div className="p-6 animate-fade-in">
+              <p className="eyebrow mb-3">{forceSimulation ? 'Simulasi lokal' : 'Backend live'}</p>
+              <h4 className="font-display font-bold text-2xl leading-tight">Lagi nyari titik yang adil…</h4>
+              <ul className="mt-6 space-y-3 font-mono text-xs">
+                {['Ngitung titik tengah awal', 'Ngecek rute jalan tiap orang', 'Geser titik, kurangi selisih', 'Nyari tempat di sekitarnya'].map(
+                  (s, i) => (
+                    <li key={s} className="flex items-center gap-3" style={{ animation: `fadeIn .3s ${i * 0.25}s both` }}>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      {s}
+                    </li>
+                  )
+                )}
+              </ul>
             </div>
           )}
 
-          {/* TAB 2: HASIL & REKOMENDASI */}
+          {/* ---------- TAB: RESULTS ---------- */}
           {activeTab === 'results' && !isLoading && (
-            <div className="p-4 sm:p-5 flex flex-col gap-5 animate-fade-in">
-              
-              {/* Fairness Highlight Card */}
-              <section className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-md shadow-emerald-100 flex flex-col gap-3">
+            <div className="animate-fade-in">
+              {/* Verdict */}
+              <section className="px-4 pt-5 pb-6 border-b-2 border-ink">
                 <div className="flex items-center justify-between">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white/20 px-2.5 py-1 rounded-full">
-                    <Scale className="w-3.5 h-3.5" />
-                    <span>Skor Keadilan Optimal</span>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white text-emerald-800 font-mono text-xs font-bold">
+                  <p className="eyebrow">Titik temu</p>
+                  <span className="font-mono text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-mint text-white">
                     {calculationResult.fairnessScore}
                   </span>
                 </div>
+                <h3 className="mt-1 font-display font-extrabold text-3xl leading-tight tracking-tight">
+                  {calculationResult.optimalPoint}
+                </h3>
 
-                <div>
-                  <h3 className="font-headline text-2xl font-bold tracking-tight">Hanya beda {calculationResult.timeDiff}!</h3>
-                  <p className="text-xs text-emerald-100 mt-0.5">
-                    Titik temu berada di <strong>{calculationResult.optimalPoint}</strong> — semua teman sampai hampir bersamaan.
-                  </p>
+                <div className="mt-5 grid grid-cols-3 border-2 border-ink rounded-md overflow-hidden">
+                  <Metric label="Selisih" value={calculationResult.timeDiff} highlight />
+                  <Metric label="Tercepat" value={calculationResult.minDuration} />
+                  <Metric label="Terlama" value={calculationResult.maxDuration} />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/20 text-xs">
-                  <div>
-                    <span className="text-emerald-100 block text-[11px]">Waktu Tercepat:</span>
-                    <strong className="font-mono text-sm">{calculationResult.minDuration}</strong>
-                  </div>
-                  <div>
-                    <span className="text-emerald-100 block text-[11px]">Waktu Terlama:</span>
-                    <strong className="font-mono text-sm">{calculationResult.maxDuration}</strong>
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleCopySummary}
+                  className="btn-ink w-full mt-4 !py-2.5 text-sm"
+                >
+                  {copiedToast ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  {copiedToast ? 'Tersalin, tinggal paste ke grup' : 'Salin ringkasan buat grup'}
+                </button>
               </section>
 
-              {/* Salin Rangkuman Card */}
-              <section className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 flex flex-col gap-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-950">
-                    <Share2 className="w-4 h-4 text-indigo-700" />
-                    <span>Rangkuman Titik Temu</span>
-                  </div>
-                  {copiedToast && (
-                    <span className="text-[11px] font-bold text-emerald-700 bg-white px-2 py-0.5 rounded-full border border-emerald-300 animate-fade-in flex items-center gap-1">
-                      <Check className="w-3 h-3" /> Berhasil disalin!
-                    </span>
-                  )}
+              {/* Per-person */}
+              <section className="px-4 py-6 border-b-2 border-ink">
+                <div className="flex items-baseline justify-between mb-4">
+                  <h4 className="font-display font-bold text-lg">Perjalanan tiap orang</h4>
+                  <span className="font-mono text-[10px] text-ink-500 uppercase">estimasi</span>
                 </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Salin ringkasan hasil titik temu ini ke clipboard untuk dibagikan ke teman-temanmu.
-                </p>
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={handleCopySummary}
-                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 font-semibold text-xs shadow-xs transition active:scale-95"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Salin Rangkuman ke Clipboard</span>
-                  </button>
-                </div>
-              </section>
-
-              {/* Ringkasan Durasi & Estimasi Biaya Tiap Peserta */}
-              <section className="flex flex-col gap-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-800">Estimasi Perjalanan &amp; Biaya</span>
-                  <span className="text-slate-400">Rute Jalan Nyata</span>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl divide-y divide-slate-200 overflow-hidden">
+                <ul className="space-y-4">
                   {calculationResult.routes.map((route, rIdx) => {
                     const gasCost = Math.round(route.distNum * 500);
                     const ojolCost = Math.max(10000, Math.round(8500 + route.distNum * 1900));
-
+                    const mins = parseMins(route.duration);
                     return (
-                      <div key={rIdx} className="px-3.5 py-2.5 flex flex-col gap-1 text-xs">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2 truncate pr-2">
-                            <span className={`w-2.5 h-2.5 rounded-full ${route.color || 'bg-indigo-600'} shrink-0`}></span>
-                            <span className="font-semibold text-slate-800 truncate">{route.name}</span>
-                          </div>
-                          <span className="font-mono font-bold text-slate-700 shrink-0">
-                            {route.duration} · {route.distance}
+                      <li key={rIdx}>
+                        <div className="flex items-center justify-between gap-3 text-sm">
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="w-3 h-3 rounded-sm shrink-0" style={{ background: lineColor(rIdx) }} />
+                            <span className="font-semibold truncate">{route.name}</span>
                           </span>
+                          <span className="font-mono font-bold shrink-0">{route.duration}</span>
                         </div>
-                        {/* Student Cost Insights */}
-                        <div className="flex items-center gap-2 text-[10px] text-slate-500 pl-4">
-                          <span className="inline-flex items-center gap-1 text-emerald-800 bg-emerald-100/70 px-1.5 py-0.5 rounded font-medium">
-                            <Fuel className="w-3 h-3 text-emerald-700" />
-                            <span>Bensin: ~Rp {gasCost.toLocaleString('id-ID')}</span>
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-slate-600 bg-slate-200/60 px-1.5 py-0.5 rounded font-medium">
-                            <Coins className="w-3 h-3 text-slate-500" />
-                            <span>Ojol: ~Rp {ojolCost.toLocaleString('id-ID')}</span>
-                          </span>
+                        <div className="mt-1.5 h-2 bg-paper-200 rounded-sm overflow-hidden">
+                          <div
+                            className="h-full rounded-sm transition-all duration-700"
+                            style={{ width: `${(mins / maxRouteMins) * 100}%`, background: lineColor(rIdx) }}
+                          />
                         </div>
-                      </div>
+                        <div className="mt-1.5 flex gap-4 font-mono text-[11px] text-ink-500">
+                          <span>{route.distance}</span>
+                          <span className="inline-flex items-center gap-1"><Fuel className="w-3 h-3" />Rp {gasCost.toLocaleString('id-ID')}</span>
+                          <span>ojol ~Rp {ojolCost.toLocaleString('id-ID')}</span>
+                        </div>
+                      </li>
                     );
                   })}
-                </div>
+                </ul>
               </section>
 
-              {/* Top 5 Rekomendasi Kafe */}
-              <section className="flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                    <Coffee className="w-4 h-4 text-amber-600" />
-                    <span>Rekomendasi Tempat (Top 5)</span>
-                  </div>
-                  <span className="text-[11px] text-slate-500 font-mono">Radius {radius}m</span>
+              {/* Places */}
+              <section className="px-4 py-6">
+                <div className="flex items-baseline justify-between mb-4">
+                  <h4 className="font-display font-bold text-lg">Tempat di sekitar</h4>
+                  <span className="font-mono text-[10px] text-ink-500 uppercase">radius {radius} m</span>
                 </div>
 
-                <div className="flex flex-col gap-2.5">
-                  {calculationResult.recommendations.map((cafe, idx) => (
-                    <article
-                      key={idx}
-                      className={`p-3.5 rounded-2xl border transition-all duration-200 flex flex-col gap-2.5 ${
-                        focusedCafe?.name === cafe.name
-                          ? 'bg-indigo-50/70 border-indigo-400 shadow-xs ring-1 ring-indigo-300'
-                          : 'bg-white border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <header className="flex items-start justify-between gap-2">
-                        <div>
-                          <h4 className="font-bold text-sm text-slate-900">{cafe.name}</h4>
-                          <p className="text-xs text-slate-500">{cafe.dist} dari titik optimal</p>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-mono text-xs font-bold shrink-0">
-                          {cafe.score}
-                        </span>
-                      </header>
-
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        {cafe.note}
-                      </p>
-
-                      <footer className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                        {/* Google Maps External Link */}
-                        <a
-                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cafe.name + ' Surabaya')}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-indigo-600 transition"
-                          title="Buka rute navigasi di Google Maps"
-                        >
-                          <span>Buka di Maps</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-
+                <ol className="flex flex-col gap-2.5">
+                  {calculationResult.recommendations.map((cafe, idx) => {
+                    const focused = focusedCafe?.name === cafe.name;
+                    return (
+                      <li
+                        key={idx}
+                        className={`rounded-md border-2 transition-all ${
+                          focused ? 'border-ink bg-white shadow-hard' : 'border-ink/15 bg-white hover:border-ink/50'
+                        }`}
+                      >
                         <button
                           type="button"
                           onClick={() => handleFocusCafe(cafe)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold shrink-0 transition"
+                          className="w-full text-left p-3.5 flex gap-3"
+                          title="Lihat di peta"
                         >
-                          <MapPin className="w-3.5 h-3.5" />
-                          <span>Lihat di Peta</span>
+                          <span className={`font-mono text-xs font-bold pt-0.5 ${idx === 0 ? 'text-signal' : 'text-ink-400'}`}>
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="flex items-start justify-between gap-2">
+                              <span className="font-semibold leading-snug">{cafe.name}</span>
+                              <span className="font-mono text-xs font-bold shrink-0">{cafe.score}</span>
+                            </span>
+                            <span className="block font-mono text-[11px] text-ink-500 mt-0.5">{cafe.dist} dari titik temu</span>
+                            <span className="block text-xs text-ink-700 mt-1.5 leading-relaxed">{cafe.note}</span>
+                          </span>
                         </button>
-                      </footer>
-                    </article>
-                  ))}
-                </div>
+                        <div className="px-3.5 pb-3 pl-[2.6rem] -mt-1">
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cafe.name + ' Surabaya')}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold underline decoration-ink/30 underline-offset-2 hover:decoration-signal hover:text-signal"
+                          >
+                            Buka di Google Maps
+                            <ArrowUpRight className="w-3 h-3" />
+                          </a>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
 
                 <button
                   type="button"
                   onClick={() => setActiveTab('input')}
-                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition mt-1"
+                  className="btn-ghost w-full mt-5 !py-2.5 text-sm"
                 >
-                  <span>Ubah Peserta / Preferensi</span>
+                  <ArrowLeft className="w-4 h-4" />
+                  Ubah peserta / preferensi
                 </button>
               </section>
             </div>
           )}
 
-          {/* TAB 3: RIWAYAT SESI */}
+          {/* ---------- TAB: HISTORY ---------- */}
           {activeTab === 'history' && !isLoading && (
-            <div className="p-4 sm:p-5 flex flex-col gap-4 animate-fade-in">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-bold text-sm text-slate-900">Riwayat Pencarian Titik</h3>
-                  <p className="text-xs text-slate-500">Sesi yang pernah kamu hitung sebelumnya</p>
-                </div>
+            <div className="px-4 py-5 animate-fade-in">
+              <div className="flex items-baseline justify-between mb-4">
+                <h3 className="font-display font-bold text-lg">Pencarian sebelumnya</h3>
                 {historySessions.length > 0 && (
                   <button
                     type="button"
                     onClick={handleClearAllHistory}
-                    className="text-xs text-rose-600 hover:underline font-semibold"
+                    className="text-xs font-semibold text-ink-500 hover:text-signal underline underline-offset-2"
                   >
-                    Bersihkan
+                    Hapus semua
                   </button>
                 )}
               </div>
 
               {historySessions.length === 0 ? (
-                <div className="py-12 text-center flex flex-col items-center justify-center gap-3">
-                  <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
-                    <History className="w-6 h-6" />
-                  </div>
-                  <p className="text-xs font-medium text-slate-500 max-w-xs leading-relaxed">
-                    Belum ada riwayat pencarian. Saat kamu menghitung titik temu, hasilnya akan otomatis tercatat di sini.
+                <div className="py-14 text-center border-2 border-dashed border-ink/20 rounded-md">
+                  <Clock className="w-6 h-6 mx-auto text-ink-400" />
+                  <p className="mt-3 text-sm text-ink-500 max-w-[16rem] mx-auto leading-relaxed">
+                    Belum ada. Tiap kali kamu ngitung titik temu, hasilnya otomatis disimpen di sini.
                   </p>
                 </div>
               ) : (
-                <div className="flex flex-col gap-3">
+                <ul className="flex flex-col gap-2.5">
                   {historySessions.map((session) => (
-                    <div
-                      key={session.id}
-                      className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 hover:border-slate-300 transition-all flex flex-col gap-2"
-                    >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-slate-500 flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5" />
+                    <li key={session.id} className="group rounded-md border-2 border-ink/15 hover:border-ink bg-white transition">
+                      <div className="p-3.5">
+                        <div className="flex items-center justify-between font-mono text-[11px] text-ink-500">
                           <span>{session.date}</span>
-                        </span>
-                        <span className="font-mono text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                          {session.timeDiff}
-                        </span>
-                      </div>
-
-                      <div>
-                        <h4 className="font-bold text-sm text-slate-800">
-                          Titik Optimal: {session.optimalPoint}
-                        </h4>
-                        <p className="text-xs text-slate-600 mt-0.5">
-                          {session.participantCount} Teman · Tempat: {session.topCafe}
+                          <span className="text-mint font-bold">{session.timeDiff}</span>
+                        </div>
+                        <p className="mt-1.5 font-display font-bold text-base">{session.optimalPoint}</p>
+                        <p className="text-xs text-ink-700 mt-0.5">
+                          {session.participantCount} orang · {session.topCafe}
                         </p>
                       </div>
-
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-200 text-xs">
+                      <div className="flex border-t-[1.5px] border-ink/10">
                         <button
                           type="button"
                           onClick={() => handleRestoreSession(session)}
-                          className="font-bold text-indigo-600 hover:text-indigo-800 transition"
+                          className="flex-1 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold hover:bg-paper-200 transition"
                         >
-                          Buka Sesi Ini →
+                          Buka lagi
+                          <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteHistoryItem(session.id)}
-                          className="text-slate-400 hover:text-rose-600 transition"
+                          className="px-3.5 text-ink-400 hover:text-signal hover:bg-signal-soft border-l-[1.5px] border-ink/10 transition"
                           title="Hapus dari riwayat"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
             </div>
           )}
-
         </div>
+
+        {/* Sticky CTA on input tab */}
+        {activeTab === 'input' && !isLoading && (
+          <div className="shrink-0 p-4 border-t-2 border-ink bg-paper-50">
+            <button type="button" onClick={handleCalculate} className="btn-signal w-full text-base">
+              Cari titik temu
+              <ArrowRight className="w-5 h-5" />
+            </button>
+          </div>
+        )}
       </aside>
 
-      {/* ================= RIGHT MAP CANVAS (Leaflet Tile Map + Vector Fallback) ================= */}
-      <main className="relative flex-1 h-[35vh] lg:h-screen bg-slate-100 overflow-hidden flex flex-col justify-between p-4 z-10">
-        
-        {/* VIEW 1: Real Interactive Leaflet OpenStreetMap */}
+      {/* ================= MAP ================= */}
+      <main className="relative flex-1 h-[38vh] lg:h-screen overflow-hidden flex flex-col justify-between p-3 sm:p-4 z-10">
         {mapViewMode === 'leaflet' ? (
           <div className="absolute inset-0 z-0">
             <MapView
@@ -1273,277 +1067,182 @@ Dihitung adil menggunakan TengahIn.`;
             />
           </div>
         ) : (
-          /* VIEW 2: Stylized Vector SVG Map */
           <div
             id="map-viewport"
             style={{
               transform: `scale(${mapScale}) translate(${mapTranslate.x}px, ${mapTranslate.y}px)`,
               transformOrigin: 'center center'
             }}
-            className="absolute inset-0 transition-transform duration-500 ease-out select-none cursor-grab active:cursor-grabbing"
+            className="absolute inset-0 map-grid transition-transform duration-500 ease-out select-none"
           >
-            <svg
-              className="w-full h-full object-cover"
-              viewBox="0 0 1000 800"
-              preserveAspectRatio="xMidYMid slice"
-              aria-label="Peta vektor titik temu Surabaya"
-            >
-              <rect width="1000" height="800" fill="#F8FAFC" />
-              <path
-                d="M0 140 H1000 M0 320 H1000 M0 520 H1000 M0 680 H1000 M160 0 V800 M380 0 V800 M620 0 V800 M840 0 V800"
-                stroke="#E2E8F0"
-                strokeWidth="2"
-              />
-              <path d="M510 0 C530 200 470 400 500 800" stroke="#CBD5E1" strokeWidth="20" fill="none" opacity="0.7" />
-              <path d="M80 620 L480 390 L860 560" stroke="#E2E8F0" strokeWidth="12" fill="none" strokeLinecap="round" />
-              <path d="M520 150 L480 390" stroke="#E2E8F0" strokeWidth="12" fill="none" strokeLinecap="round" />
-
-              <path
-                d="M820 520 Q650 420 480 390"
-                stroke="#4F46E5"
-                strokeWidth="4"
-                strokeDasharray="8 6"
-                className="animate-dash-flow"
-                fill="none"
-              />
-              <path
-                d="M520 180 Q500 280 480 390"
-                stroke="#F59E0B"
-                strokeWidth="4"
-                strokeDasharray="8 6"
-                className="animate-dash-flow"
-                fill="none"
-              />
-              <path
-                d="M160 560 Q310 470 480 390"
-                stroke="#F43F5E"
-                strokeWidth="4"
-                strokeDasharray="8 6"
-                className="animate-dash-flow"
-                fill="none"
-              />
-
-              <circle
-                cx="480"
-                cy="390"
-                r="115"
-                fill="#10B981"
-                fillOpacity="0.08"
-                stroke="#10B981"
-                strokeWidth="2.5"
-                strokeDasharray="6 4"
-                className="animate-pulse-glow"
-              />
+            <svg className="w-full h-full" viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid slice" aria-label="Peta skema titik temu">
+              <path d="M560 0 C 520 200, 640 420, 580 800" stroke="#BFD3DA" strokeWidth="36" fill="none" />
+              {[
+                'M820 520 H640 Q600 520 570 480 L480 390',
+                'M520 120 V300 Q520 340 500 360 L480 390',
+                'M160 560 H300 Q340 560 370 520 L480 390'
+              ].map((d, i) => (
+                <path key={i} d={d} stroke={lineColor(i)} strokeWidth="14" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              ))}
+              {[
+                [820, 520],
+                [520, 120],
+                [160, 560]
+              ].map(([x, y], i) => (
+                <g key={i}>
+                  <circle cx={x} cy={y} r="16" fill="#FBF8F2" stroke="#17150F" strokeWidth="5" />
+                  <text x={x} y={y - 28} textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="20" fontWeight="700" fill="#17150F">
+                    {(participants[i]?.name || `Teman ${i + 1}`).toUpperCase()}
+                  </text>
+                </g>
+              ))}
+              <circle cx="480" cy="390" r="120" fill="#E5482A" fillOpacity="0.07" stroke="#E5482A" strokeWidth="3" strokeDasharray="10 8" />
+              <circle cx="480" cy="390" r="28" fill="#FBF8F2" stroke="#17150F" strokeWidth="7" />
+              <circle cx="480" cy="390" r="10" fill="#17150F" />
+              <g transform="translate(520 380)">
+                <rect width="250" height="56" rx="6" fill="#17150F" />
+                <text x="16" y="24" fontFamily="JetBrains Mono, monospace" fontSize="15" fontWeight="700" fill="#E5482A">TITIK TEMU</text>
+                <text x="16" y="44" fontFamily="JetBrains Mono, monospace" fontSize="15" fill="#F3EEE3">
+                  {calculationResult.optimalPoint.slice(0, 24)}
+                </text>
+              </g>
             </svg>
-
-            {/* Pins on Vector */}
-            <div className="absolute left-[82%] top-[65%] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 group">
-              <div className="w-9 h-9 rounded-full bg-indigo-600 text-white shadow-md border-2 border-white flex items-center justify-center">
-                <MapPin className="w-4 h-4" />
-              </div>
-              <span className="px-2 py-0.5 rounded-full bg-white/95 border border-slate-200 shadow-xs font-bold text-[10px] text-slate-800">
-                {participants[0]?.name || 'Raka'}
-              </span>
-            </div>
-
-            <div className="absolute left-[52%] top-[22%] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 group">
-              <div className="w-9 h-9 rounded-full bg-amber-500 text-white shadow-md border-2 border-white flex items-center justify-center">
-                <MapPin className="w-4 h-4" />
-              </div>
-              <span className="px-2 py-0.5 rounded-full bg-white/95 border border-slate-200 shadow-xs font-bold text-[10px] text-slate-800">
-                {participants[1]?.name || 'Sinta'}
-              </span>
-            </div>
-
-            <div className="absolute left-[16%] top-[70%] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 group">
-              <div className="w-9 h-9 rounded-full bg-rose-500 text-white shadow-md border-2 border-white flex items-center justify-center">
-                <MapPin className="w-4 h-4" />
-              </div>
-              <span className="px-2 py-0.5 rounded-full bg-white/95 border border-slate-200 shadow-xs font-bold text-[10px] text-slate-800">
-                {participants[2]?.name || 'Dimas'}
-              </span>
-            </div>
-
-            <div className="absolute left-[48%] top-[48%] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5 z-20">
-              <div className="relative flex items-center justify-center">
-                <div className="absolute w-14 h-14 rounded-full bg-emerald-400 opacity-30 animate-ping"></div>
-                <div className="w-12 h-12 rounded-full bg-emerald-500 text-white shadow-xl border-3 border-white flex items-center justify-center">
-                  <Sparkles className="w-6 h-6" />
-                </div>
-              </div>
-              <span className="px-3 py-1 rounded-full bg-emerald-700 text-white shadow-md font-bold text-xs tracking-tight inline-flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-white" />
-                <span>Titik Temu Optimal · {calculationResult.optimalPoint}</span>
-              </span>
-            </div>
           </div>
         )}
 
-        {/* Map Header Controls & Floating Open Button */}
-        <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-          
+        {/* Top controls */}
+        <div className="relative z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
           <div className="pointer-events-auto flex items-center gap-2">
-            {/* Button to Re-open Sidebar if collapsed */}
             {!sidebarOpen && (
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/95 backdrop-blur-xs text-slate-800 border border-slate-200 shadow-md hover:bg-slate-50 text-xs font-bold transition active:scale-95"
+                className="inline-flex items-center gap-2 h-9 px-3 rounded-md bg-paper-50 border-2 border-ink shadow-hard-sm text-sm font-semibold hover:bg-paper-200 transition"
               >
-                <PanelLeft className="w-4 h-4 text-indigo-600" />
-                <span>Buka Panel Kontrol</span>
+                <PanelLeft className="w-4 h-4" />
+                Panel
               </button>
             )}
-
-            {/* Mode Map Switcher (Leaflet Real Tiles vs Stylized Vector) */}
-            <div className="inline-flex items-center p-0.5 rounded-xl bg-white/95 backdrop-blur-xs border border-slate-200 shadow-sm text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setMapViewMode('leaflet')}
-                className={`px-2.5 py-1 rounded-lg transition ${
-                  mapViewMode === 'leaflet'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Peta Asli (OSM)
-              </button>
-              <button
-                type="button"
-                onClick={() => setMapViewMode('vector')}
-                className={`px-2.5 py-1 rounded-lg transition ${
-                  mapViewMode === 'vector'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Peta Vektor
-              </button>
-            </div>
-          </div>
-
-          {/* Integrations Indicator Pill */}
-          <div className="pointer-events-auto hidden md:flex items-center gap-2">
-            <div className="px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-xs border border-slate-200 shadow-xs text-xs font-medium text-slate-700 flex items-center gap-2">
-              <span className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>Terintegrasi:</span>
-              </span>
-              <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 border-l border-slate-200 pl-2">
-                <Compass className="w-3.5 h-3.5 text-indigo-600" />
-                <span>OSRM</span>
-              </span>
-              <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 border-l border-slate-200 pl-2">
-                <MapPin className="w-3.5 h-3.5 text-rose-500" />
-                <span>Overpass</span>
-              </span>
+            <div className="inline-flex h-9 rounded-md bg-paper-50 border-2 border-ink shadow-hard-sm overflow-hidden text-xs font-semibold">
+              {[
+                ['leaflet', 'Peta'],
+                ['vector', 'Skema']
+              ].map(([key, label], i) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setMapViewMode(key)}
+                  className={`px-3 transition ${i > 0 ? 'border-l-2 border-ink' : ''} ${
+                    mapViewMode === key ? 'bg-ink text-paper' : 'hover:bg-paper-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
         </div>
 
-        {/* Floating Legend (Bottom Left) */}
-        <div className="relative z-20 self-start bg-white/95 backdrop-blur-xs border border-slate-200 rounded-2xl px-3.5 py-2 shadow-md flex flex-wrap items-center gap-3 text-xs text-slate-700">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
-            <span>Peserta</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-            <span>Titik Optimal</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full border border-indigo-600 bg-white"></span>
-            <span>Kafe</span>
-          </div>
+        {/* Legend */}
+        <div className="relative z-20 self-start pointer-events-auto bg-paper-50 border-2 border-ink rounded-md shadow-hard-sm px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium">
+          <span className="flex items-center gap-1.5">
+            <span className="flex -space-x-1">
+              {[0, 1, 2].map((i) => (
+                <span key={i} className="w-3 h-3 rounded-full border-[1.5px] border-ink" style={{ background: lineColor(i) }} />
+              ))}
+            </span>
+            Peserta
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-3.5 h-3.5 rounded-full border-[3px] border-ink bg-paper-50" />
+            Titik temu
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-3.5 h-3.5 rounded-sm bg-ink" />
+            Tempat
+          </span>
         </div>
-
       </main>
 
-      {/* ================= MODAL: CARA KERJA AI ================= */}
+      {/* ================= MODAL: CARA HITUNG ================= */}
       {showAiModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 animate-fade-in"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowAiModal(false);
           }}
           role="dialog"
           aria-modal="true"
+          aria-labelledby="how-title"
         >
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 sm:p-7 max-w-lg w-full text-slate-800 relative max-h-[90vh] overflow-y-auto">
-            <header className="flex items-start justify-between gap-4 mb-4">
+          <div className="bg-paper-50 rounded-lg border-2 border-ink shadow-hard-lg max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <header className="flex items-start justify-between gap-4 px-6 pt-6">
               <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold mb-1">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Logika Fairness</span>
-                </div>
-                <h2 className="text-xl font-bold font-headline text-slate-900">
-                  Cara Kerja AI TengahIn
+                <p className="eyebrow">Cara hitungnya</p>
+                <h2 id="how-title" className="font-display font-bold text-2xl mt-1 leading-tight">
+                  Tiga langkah, satu titik yang adil
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                  3 tahap perhitungan matematis agar waktu tempuh semua orang seimbang.
-                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAiModal(false)}
-                aria-label="Tutup dialog"
-                className="w-8 h-8 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center transition"
+                aria-label="Tutup"
+                className="w-9 h-9 shrink-0 rounded-md border-2 border-ink flex items-center justify-center hover:bg-paper-200 transition"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </header>
 
-            <div className="flex flex-col gap-3 my-4">
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                <span className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
-                  1
-                </span>
-                <div>
-                  <h3 className="font-bold text-sm text-slate-900">Titik Awal (Geometric Center)</h3>
-                  <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-relaxed">
-                    Menghitung rata-rata koordinat seluruh teman sebagai titik awal sebelum mulai menguji rute jalan.
-                  </p>
-                </div>
-              </div>
+            <ol className="px-6 py-5 space-y-5">
+              {[
+                ['Centroid', 'Rata-rata koordinat semua orang dipakai sebagai titik awal.'],
+                ['Hill climbing (minimax)', 'Titik digeser sedikit demi sedikit pakai durasi rute jalan dari OSRM, sampai waktu tempuh orang yang paling jauh nggak bisa dikurangi lagi.'],
+                ['Kurasi tempat', 'Tempat di sekitar titik itu diurutkan berdasarkan jarak dan fasilitas yang kamu pilih.']
+              ].map(([t, d], i) => (
+                <li key={t} className="flex gap-4">
+                  <span
+                    className="w-8 h-8 shrink-0 rounded-full border-[3px] border-ink flex items-center justify-center font-mono text-xs font-bold text-white"
+                    style={{ background: lineColor(i) }}
+                  >
+                    {i + 1}
+                  </span>
+                  <div>
+                    <h3 className="font-semibold">{t}</h3>
+                    <p className="text-sm text-ink-700 mt-0.5 leading-relaxed">{d}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
 
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
-                <span className="w-7 h-7 rounded-full bg-emerald-200 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0">
-                  2
-                </span>
-                <div>
-                  <h3 className="font-bold text-sm text-emerald-950">Optimasi Waktu Tempuh Nyata (Minimax Fairness)</h3>
-                  <p className="text-xs sm:text-sm text-emerald-800 mt-0.5 leading-relaxed">
-                    AI mengecek rute jalan raya asli (OSRM) dan menggeser titik secara iteratif dengan algoritma <em>Hill Climbing</em> sampai <strong>waktu perjalanan orang yang paling jauh bisa ditekan serendah mungkin</strong>.
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                <span className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
-                  3
-                </span>
-                <div>
-                  <h3 className="font-bold text-sm text-slate-900">Kurasi Kafe &amp; Tempat Nugas Terdekat</h3>
-                  <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-relaxed">
-                    Setelah titik optimal ketemu, sistem memindai tempat nongkrong di sekitarnya dan memprioritaskan tempat yang ramah buat nugas (Wi-Fi, colokan, rating tinggi).
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <footer className="flex items-center justify-end pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setShowAiModal(false)}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold shadow hover:bg-indigo-700 transition"
-              >
-                Mengerti (Esc)
+            <footer className="px-6 pb-6">
+              <button type="button" onClick={() => setShowAiModal(false)} className="btn-ink w-full !py-2.5 text-sm">
+                Oke, paham
               </button>
             </footer>
           </div>
         </div>
       )}
+    </div>
+  );
+}
 
+function Field({ label, right, children }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-2">
+        <span className="eyebrow">{label}</span>
+        {right}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Metric({ label, value, highlight = false }) {
+  return (
+    <div className={`px-3 py-2.5 [&:not(:first-child)]:border-l-2 border-ink ${highlight ? 'bg-ink text-paper' : 'bg-white'}`}>
+      <div className={`font-mono text-[10px] uppercase ${highlight ? 'text-signal' : 'text-ink-500'}`}>{label}</div>
+      <div className="font-display font-bold text-lg leading-tight mt-0.5">{value}</div>
     </div>
   );
 }
