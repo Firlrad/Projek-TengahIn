@@ -31,7 +31,8 @@ import {
 } from 'lucide-react';
 import { calculateWithFallback, reverseGeocode } from '../services/api';
 import MapView from './MapView';
-import { Logo, LINE_COLORS } from './brand';
+import { Logo } from './brand';
+import { LINE_COLORS } from './brandColors';
 
 const SURABAYA_SUGGESTIONS = [
   { name: 'ITS Sukolilo, Surabaya Timur', lat: -7.28197, lng: 112.79532 },
@@ -406,7 +407,9 @@ export default function Workspace({ onBackToHome, backendStatus }) {
             color: participants[i]?.color || 'bg-indigo-600'
           };
         }),
-        recommendations: result.data.recommendations || DEFAULT_RECOMMENDATIONS
+        recommendations: result.data.recommendations?.length ? result.data.recommendations : DEFAULT_RECOMMENDATIONS,
+        isSimulated: result.isSimulated,
+        fallbackReason: result.fallbackReason || null
       });
 
       // Save to History automatically
@@ -428,7 +431,7 @@ export default function Workspace({ onBackToHome, backendStatus }) {
       setIsLoading(false);
       setActiveTab('results');
       resetMapZoom();
-    } catch (err) {
+    } catch {
       setIsLoading(false);
       setErrorMessage('Terjadi kendala saat kalkulasi. Menggunakan mode simulasi offline.');
     }
@@ -449,7 +452,7 @@ export default function Workspace({ onBackToHome, backendStatus }) {
     setHistorySessions([]);
     try {
       localStorage.removeItem('tengahin_history_sessions');
-    } catch (e) {}
+    } catch {}
   };
 
   // Map Controls
@@ -830,6 +833,9 @@ Dihitung adil menggunakan TengahIn.`;
             <div className="p-6 animate-fade-in">
               <p className="eyebrow mb-3">{forceSimulation ? 'Simulasi lokal' : 'Backend live'}</p>
               <h4 className="font-display font-bold text-2xl leading-tight">Lagi nyari titik yang adil…</h4>
+              {!forceSimulation && (
+                <p className="mt-2 text-xs text-ink-500">Ngecek rute asli lewat OSRM, bisa makan waktu 1–3 menit.</p>
+              )}
               <ul className="mt-6 space-y-3 font-mono text-xs">
                 {['Ngitung titik tengah awal', 'Ngecek rute jalan tiap orang', 'Geser titik, kurangi selisih', 'Nyari tempat di sekitarnya'].map(
                   (s, i) => (
@@ -846,6 +852,15 @@ Dihitung adil menggunakan TengahIn.`;
           {/* ---------- TAB: RESULTS ---------- */}
           {activeTab === 'results' && !isLoading && (
             <div className="animate-fade-in">
+              {calculationResult.isSimulated && (
+                <div className="mx-4 mt-4 px-3 py-2.5 rounded-md bg-line-yellow/15 border-[1.5px] border-line-yellow text-xs leading-relaxed">
+                  <strong className="font-semibold">Hasil simulasi, bukan hasil algoritma.</strong>{' '}
+                  {calculationResult.fallbackReason
+                    ? `${calculationResult.fallbackReason} Titik temu cuma rata-rata koordinat, waktu tempuh perkiraan.`
+                    : 'Titik temu cuma rata-rata koordinat, waktu tempuh perkiraan.'}
+                </div>
+              )}
+
               {/* Verdict */}
               <section className="px-4 pt-5 pb-6 border-b-2 border-ink">
                 <div className="flex items-center justify-between">
@@ -878,7 +893,7 @@ Dihitung adil menggunakan TengahIn.`;
               <section className="px-4 py-6 border-b-2 border-ink">
                 <div className="flex items-baseline justify-between mb-4">
                   <h4 className="font-display font-bold text-lg">Perjalanan tiap orang</h4>
-                  <span className="font-mono text-[10px] text-ink-500 uppercase">estimasi</span>
+                  <span className="font-mono text-[10px] text-ink-500 uppercase">{calculationResult.isSimulated === false ? 'rute osrm' : 'estimasi'}</span>
                 </div>
                 <ul className="space-y-4">
                   {calculationResult.routes.map((route, rIdx) => {
