@@ -1,7 +1,7 @@
 # Rekap Progres & Panduan Tugas Tim TengahIn
 **Target Rilis: 7 Desember 2026**  
 **Repositori:** [github.com/Firlrad/Projek-TengahIn](https://github.com/Firlrad/Projek-TengahIn)  
-**Versi Dokumen:** 2.0.0 (Status per 25 November 2026)
+**Versi Dokumen:** 3.0.0 (Status per 11 Desember 2026)
 
 ---
 
@@ -9,15 +9,25 @@
 
 TengahIn adalah platform pencarian titik temu adil (*Fair Meeting Point*) berbasis web untuk mahasiswa. 
 
+**Progres keseluruhan: ~90%.** Aplikasi sudah berjalan dari ujung ke ujung secara lokal (frontend → FastAPI → Hill Climbing + OSRM → Overpass → hasil di peta). Sisa pekerjaan utama ada di deployment.
+
 Status pengerjaan saat ini:
-* **Amas (Frontend Developer):** **~95% (Selesai)** — Antarmuka web responsif (Landing Page & Workspace), peta Leaflet.js dengan rute beranimasi, geocoding Nominatim, integrasi GPS + Reverse Geocoding, serta mode simulasi cerdas berbasis Haversine sudah aktif dan teruji 100% tanpa error build.
-* **Rehan (PM & UI/UX):** **30% (Dalam Antrean)** — Struktur repositori dan alur branching Git telah disiapkan. Menunggu pengerjaan 5 skenario pengujian Surabaya, penyusunan laporan akhir, slide presentasi, dan video demo.
-* **Faiz (Backend & API Developer):** **0% (Belum Dimulai / Siap Dikerjakan)** — Seluruh file implementasi backend telah dibersihkan agar Faiz dapat membangun arsitektur server FastAPI (OOP) dan integrasi API eksternal secara mandiri sesuai panduan step-by-step di bawah.
-* **Firly (Algorithm & AI Specialist):** **0% (Belum Dimulai / Siap Dikerjakan)** — Seluruh file algoritma telah dibersihkan agar Firly dapat merancang fungsi Centroid, Hill Climbing (*Minimax Fairness*), dan *Weighted Scoring* secara mandiri sesuai panduan step-by-step di bawah.
+* **Amas (Frontend Developer):** **~95%** — Landing Page & Workspace, peta Leaflet.js dengan rute beranimasi, geocoding Nominatim, GPS + Reverse Geocoding, dan mode simulasi Haversine selesai. UI sudah didesain ulang (identitas visual peta transit, PR #5) dan sudah tersambung ke backend asli (PR #6). Sisa: deployment.
+* **Rehan (PM & UI/UX):** **100%** — Manajemen repositori dan alur branching Git, redesign UI/UX, serta koordinasi penyusunan laporan dan presentasi.
+* **Faiz (Backend & API Developer):** **~90%** — Server FastAPI, skema Pydantic, layanan OSRM (Table & Route API), layanan Overpass + cadangan Nominatim, dan endpoint `POST /api/find-meeting-point` sudah berjalan dan teruji dari frontend. Sisa: deployment dan mempercepat proses (satu pencarian masih 45 detik–2,5 menit).
+* **Firly (Algorithm & AI Specialist):** **100%** — Centroid, fungsi biaya keadilan (*disparity* + 0,5·σ), Hill Climbing 16 tetangga, Weighted Scoring, dan benchmark 5 skenario Surabaya (`benchmark_ai.py`) selesai. Rata-rata *disparity* turun dari 7,97 menjadi 5,81 menit (~27%).
+* **Laporan Akhir & Presentasi (Seluruh Tim):** **~95%** — Laporan BAB I–IV, Daftar Pustaka, dan daftar isi (Google Docs), serta deck presentasi (Canva) disusun bersama. Tangkapan layar (Gambar 3.2–3.5), flowchart (Gambar 3.1), dan rumus dalam bentuk persamaan sudah masuk. Sisa: cek referensi.
+
+### Sisa Pekerjaan
+* [ ] Deploy frontend (Vercel/Netlify) dan backend (Render/Railway).
+* [x] Sisipkan tangkapan layar aplikasi (bagian 3.4) dan Gambar 3.1 (flowchart) di laporan, lalu perbarui daftar isi.
+* [ ] Cek referensi 1–2 di Daftar Pustaka dan tambahkan tanggal akses untuk referensi web.
+* [ ] (Opsional) Percepat evaluasi kandidat: kirim 16 kandidat dalam satu permintaan OSRM Table API.
+* [ ] Konfirmasi ulang jadwal presentasi (target awal 7 Desember 2026).
 
 ---
 
-## 1. Amas — Frontend Developer (Status: ~95% Selesai)
+## 1. Amas — Frontend Developer (Status: ~95%)
 
 ### Tanggung Jawab
 Membangun tampilan web responsif, form input dinamis, integrasi GPS & geocoding, visualisasi peta interaktif Leaflet.js, serta mode simulasi mandiri.
@@ -43,14 +53,14 @@ Membangun tampilan web responsif, form input dinamis, integrasi GPS & geocoding,
   * Mode simulasi cerdas otomatis menggunakan rumus matematika Haversine riil jika backend belum dijalankan, sehingga frontend dapat didemokan tanpa server backend.
 * [x] **Uji Kompilasi:** `npm run build` sukses 100% tanpa error (2.17 detik).
 
-### Tugas Tersisa Menjelang 7 Desember 2026
-* [ ] Pengujian integrasi live ke server FastAPI saat Faiz dan Firly selesai membangun backend.
+### Tugas Tersisa (per 11 Desember 2026)
+* [x] Pengujian integrasi live ke server FastAPI (selesai lewat PR #6: format request/response disesuaikan, timeout 180 detik, banner jika hasil masih simulasi).
 * [ ] Konfigurasi deployment frontend ke Vercel atau Netlify.
 
 ---
 
 ## 2. Panduan Tugas Step-by-Step: Rehan (Project Manager & UI/UX Designer)
-**Status: 30% | Target Selesai: 5 Desember 2026**
+**Status: 100% | Target Selesai: 5 Desember 2026**
 
 Rehan bertanggung jawab atas pengujian kualitas, skenario empiris, dan seluruh dokumen presentasi tim.
 
@@ -81,7 +91,7 @@ Siapkan file presentasi (PowerPoint / Canva / Google Slides) berdurasi 10–15 m
 * Slide 6: Hasil Pengujian 5 Skenario Nyata di Surabaya.
 * Slide 7: Tech Stack, Kesimpulan, dan Sesi Tanya Jawab.
 
-### Step 4: Merekam Video Demo Cadangan
+### Step 4: Merekam Video Demo Cadangan (Tidak Diperlukan)
 * Rekam video layar (screencast) berdurasi 2–3 menit yang memperlihatkan:
   1. Halaman Landing Page (fitur dan penjelasan AI).
   2. Masuk ke halaman Workspace.
@@ -93,7 +103,7 @@ Siapkan file presentasi (PowerPoint / Canva / Google Slides) berdurasi 10–15 m
 ---
 
 ## 3. Panduan Tugas Step-by-Step: Faiz (Backend & API Developer)
-**Status: 0% (Belum Dimulai) | Target Selesai: 28 November 2026**
+**Status: ~90% | Target Selesai: 28 November 2026**
 
 Faiz bertugas membangun server Python FastAPI, mengelola request/response data JSON, dan menghubungkan API eksternal (OSRM & Overpass API).
 
@@ -156,7 +166,7 @@ Faiz membuat fungsi pencarian POI (*Point of Interest*) di sekitar koordinat tit
 ---
 
 ## 4. Panduan Tugas Step-by-Step: Firly (Algorithm & AI Specialist)
-**Status: 0% (Belum Dimulai) | Target Selesai: 28 November 2026**
+**Status: 100% | Target Selesai: 28 November 2026**
 
 Firly bertanggung jawab atas logika matematis dan kecerdasan buatan agar titik temu yang dipilih benar-benar adil untuk seluruh peserta.
 
