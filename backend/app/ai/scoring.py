@@ -28,6 +28,16 @@ def _calculate_boolean_feature_score(has_feature: Optional[bool], is_preferred: 
     return 0.0
 
 
+def _calculate_travel_fairness_score(disparity_seconds: Optional[float]) -> Optional[float]:
+    """
+    Skor keadilan waktu tempuh ke sebuah tempat (0 - 100).
+    Selisih 0 menit = 100, setiap menit selisih mengurangi 8 poin (selisih >= 12,5 menit = 0).
+    """
+    if disparity_seconds is None:
+        return None
+    return round(max(0.0, 100.0 - (disparity_seconds / 60.0) * 8.0), 2)
+
+
 def rank_places(
     places: List[Dict[str, Any]],
     preferences: Optional[Dict[str, bool]] = None,
@@ -83,8 +93,13 @@ def rank_places(
 
     # Bobot dasar (Base Weights) — total bobot akan dinormalisasi otomatis ke 1.0
     # Jika pengguna mencentang preferensi tertentu, bobot kriteria tersebut dinaikkan
+    # Jika waktu tempuh tiap peserta ke tempat sudah dihitung (OSRM), keadilan
+    # menjadi kriteria terbesar dan bobot jarak dikurangi.
+    has_travel_data = any(p.get("travel_disparity_seconds") is not None for p in places)
+
     raw_weights = {
-        "distance": 0.40,
+        "fairness": 0.35 if has_travel_data else 0.0,
+        "distance": 0.20 if has_travel_data else 0.40,
         "power_sockets": 0.25 if pref_sockets else 0.15,
         "wifi": 0.25 if pref_wifi else 0.15,
         "budget": 0.20 if pref_budget else 0.15,
@@ -103,9 +118,13 @@ def rank_places(
         s_wifi = _calculate_boolean_feature_score(place.get("has_wifi"), pref_wifi)
         s_budget = _calculate_boolean_feature_score(place.get("is_budget_friendly"), pref_budget)
         s_24h = _calculate_boolean_feature_score(place.get("is_24_hours"), pref_24h)
+        s_fairness = _calculate_travel_fairness_score(place.get("travel_disparity_seconds"))
+        if s_fairness is None:
+            s_fairness = 0.0
 
         final_score = (
-            weights["distance"] * s_distance
+            weights["fairness"] * s_fairness
+            + weights["distance"] * s_distance
             + weights["power_sockets"] * s_sockets
             + weights["wifi"] * s_wifi
             + weights["budget"] * s_budget
@@ -117,6 +136,7 @@ def rank_places(
         enriched_place["score"] = round(final_score, 2)
         enriched_place["ai_score"] = round(final_score, 2)
         enriched_place["score_breakdown"] = {
+            "fairness": s_fairness,
             "distance": s_distance,
             "power_sockets": s_sockets,
             "wifi": s_wifi,

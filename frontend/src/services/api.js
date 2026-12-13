@@ -227,10 +227,15 @@ const fromBackendResponse = (data, payload) => {
     ].filter(Boolean);
     const dLat = p.lat - opt.lat;
     const dLng = p.lng - opt.lng;
+    const travelInfo =
+      typeof p.time_disparity_minutes === 'number'
+        ? `Selisih ${p.time_disparity_minutes.toLocaleString('id-ID')} mnt · terlama ${Math.round(p.max_travel_minutes)} mnt`
+        : null;
     return {
       name: p.name,
       dist: `${Math.round(p.distance_meters)} m`,
       score: `${Math.round(p.score)}% Match`,
+      travelInfo,
       // Alamat OSM panjang sekali; cukup jalan + kelurahan (bagian setelah nama tempat)
       note: [
         facilities.join(' · ') || 'Fasilitas belum tercatat di OpenStreetMap',

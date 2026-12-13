@@ -1,3 +1,4 @@
+import asyncio
 import math
 from typing import Any, Dict, List, Tuple
 import httpx
@@ -168,25 +169,36 @@ class RouteService:
             f"?sources={sources}&destinations={destinations}&annotations=duration"
         )
 
-        try:
-            client = self._get_client()
-            response = await client.get(url, timeout=5.0)
-            response.raise_for_status()
-            data = response.json()
+        # Coba 2x: satu kegagalan sesaat (timeout/rate limit) tidak langsung membuat
+        # sebagian titik dinilai pakai estimasi garis lurus sementara titik lain pakai OSRM.
+        for attempt in range(2):
+            try:
+                client = self._get_client()
+                response = await client.get(url, timeout=8.0)
+                response.raise_for_status()
+                data = response.json()
 
-            if data.get("code") == "Ok" and data.get("durations"):
-                durations_matrix = data["durations"]
-                return [
-                    [
-                        float(durations_matrix[p_idx][t_idx])
-                        if durations_matrix[p_idx][t_idx] is not None
-                        else 9999.0
-                        for p_idx in range(num_participants)
+                if data.get("code") == "Ok" and data.get("durations"):
+                    durations_matrix = data["durations"]
+                    return [
+                        [
+                            float(durations_matrix[p_idx][t_idx])
+                            if durations_matrix[p_idx][t_idx] is not None
+                            else _estimate_fallback_duration(
+                                _haversine_distance_meters(
+                                    *participants_coords[p_idx], *target_coords[t_idx]
+                                ),
+                                profile,
+                            )
+                            for p_idx in range(num_participants)
+                        ]
+                        for t_idx in range(len(target_coords))
                     ]
-                    for t_idx in range(len(target_coords))
-                ]
-        except Exception as e:
-            print(f"[RouteService] OSRM batch table error, pakai fallback: {e}")
+                break
+            except Exception as e:
+                print(f"[RouteService] OSRM batch table error (percobaan {attempt + 1}): {e}")
+                if attempt == 0:
+                    await asyncio.sleep(0.5)
 
         # Fallback per target jika OSRM limit/timeout
         return [

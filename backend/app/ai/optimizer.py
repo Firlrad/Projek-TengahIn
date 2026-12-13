@@ -76,27 +76,101 @@ def generate_neighbors(lat: float, lng: float, step_meters: float) -> List[Tuple
     return neighbors
 
 
+async def _hill_climb(
+    start_point: Tuple[float, float],
+    start_times: List[float],
+    evaluate_many: Callable[[List[Tuple[float, float]]], Awaitable[List[List[float]]]],
+    step_sizes_meters: List[float],
+    max_iterations: int,
+    convergence_threshold_sec: float,
+    alpha: float,
+    max_time_limit_sec: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Satu jalur Hill Climbing (coarse-to-fine).
+
+    Jika max_time_limit_sec diisi, tetangga yang membuat waktu tempuh peserta
+    terlama melebihi batas tersebut tidak dipertimbangkan (pencarian terkendala).
+    """
+    current_point = start_point
+    current_times = start_times
+    current_metrics = calculate_fairness_cost(current_times, alpha=alpha)
+    iterations_done = 0
+    step_idx = 0
+
+    for iteration in range(1, max_iterations + 1):
+        iterations_done = iteration
+
+        # Berhenti jika sudah cukup adil (selisih < 1 menit)
+        if current_metrics["disparity"] < convergence_threshold_sec:
+            break
+
+        step_m = step_sizes_meters[step_idx]
+        neighbors = generate_neighbors(current_point[0], current_point[1], step_m)
+        neighbors_times = await evaluate_many(neighbors)
+
+        best_neighbor = None
+        best_neighbor_metrics = current_metrics
+        best_neighbor_times = current_times
+
+        for candidate, candidate_times in zip(neighbors, neighbors_times):
+            candidate_metrics = calculate_fairness_cost(candidate_times, alpha=alpha)
+            if max_time_limit_sec is not None and candidate_metrics["max_time"] > max_time_limit_sec:
+                continue
+            if candidate_metrics["cost"] < best_neighbor_metrics["cost"] - 1.0:
+                best_neighbor = candidate
+                best_neighbor_metrics = candidate_metrics
+                best_neighbor_times = candidate_times
+
+        if best_neighbor is not None:
+            # Pindah ke tetangga terbaik
+            current_point = best_neighbor
+            current_metrics = best_neighbor_metrics
+            current_times = best_neighbor_times
+        elif step_idx + 1 < len(step_sizes_meters):
+            # Tidak ada yang lebih baik: perhalus ukuran langkah
+            step_idx += 1
+        else:
+            # Local optimum tercapai
+            break
+
+    return {
+        "point": current_point,
+        "times": current_times,
+        "metrics": current_metrics,
+        "iterations": iterations_done,
+    }
+
+
 async def optimize_meeting_point(
     participants_coords: List[Tuple[float, float]],
     route_calculator: Optional[
         Callable[[List[Tuple[float, float]], Tuple[float, float]], Awaitable[List[float]]]
     ] = None,
-    max_iterations: int = 12,
+    max_iterations: int = 20,
     step_sizes_meters: Optional[List[float]] = None,
     convergence_threshold_sec: float = 60.0,
     alpha: float = 0.5,
     batch_route_calculator: Optional[
         Callable[[List[Tuple[float, float]], List[Tuple[float, float]]], Awaitable[List[List[float]]]]
     ] = None,
+    max_time_tolerance_sec: float = 60.0,
 ) -> Dict[str, Any]:
     """
-    Algoritma Hill Climbing untuk mencari titik temu optimal dengan Minimax Fairness.
+    Hill Climbing untuk mencari titik temu optimal dengan Minimax Fairness.
 
-    Menggunakan strategi coarse-to-fine (satu ukuran langkah per iterasi),
-    cache koordinat, serta evaluasi batch agar latensi OSRM jauh lebih cepat.
+    Hill Climbing hanya melihat tetangga terdekat, sehingga bisa "terjebak":
+    - jalur bebas kadang mencapai selisih kecil dengan membuat peserta terlama makin lama;
+    - jalur terkendala menjaga peserta terlama, tapi kadang tidak menemukan titik terbaik.
+
+    Karena itu dijalankan dua jalur dari centroid (hasil OSRM dibagi lewat cache):
+    1. Jalur bebas: hanya meminimalkan cost keadilan.
+    2. Jalur terkendala: waktu peserta terlama tidak boleh naik dibanding centroid.
+    Hasil jalur bebas dipakai jika waktu peserta terlama naik paling banyak
+    max_time_tolerance_sec; jika tidak, dipakai hasil terbaik yang memenuhi batas.
     """
     if step_sizes_meters is None:
-        step_sizes_meters = [500.0, 250.0]
+        step_sizes_meters = [1000.0, 500.0, 250.0]
 
     if batch_route_calculator is None and route_calculator is None:
         raise ValueError("Minimal salah satu route_calculator atau batch_route_calculator harus diberikan.")
@@ -104,19 +178,17 @@ async def optimize_meeting_point(
     coord_cache: Dict[Tuple[float, float], List[float]] = {}
 
     def _cache_key(coord: Tuple[float, float]) -> Tuple[float, float]:
-        return (round(coord[0], 4), round(coord[1], 4))
+        return (round(coord[0], 5), round(coord[1], 5))
 
     async def _evaluate_many(targets: List[Tuple[float, float]]) -> List[List[float]]:
-        uncached_indices: List[int] = []
         uncached_targets: List[Tuple[float, float]] = []
-        seen_uncached: Dict[Tuple[float, float], int] = {}
+        seen_uncached = set()
 
-        for idx, target in enumerate(targets):
+        for target in targets:
             key = _cache_key(target)
             if key not in coord_cache and key not in seen_uncached:
-                seen_uncached[key] = len(uncached_targets)
+                seen_uncached.add(key)
                 uncached_targets.append(target)
-                uncached_indices.append(idx)
 
         if uncached_targets:
             if batch_route_calculator is not None:
@@ -131,58 +203,40 @@ async def optimize_meeting_point(
 
         return [coord_cache[_cache_key(target)] for target in targets]
 
-    # 1. Mulai dari titik awal Centroid
-    current_point = calculate_centroid(participants_coords)
-    current_times = (await _evaluate_many([current_point]))[0]
-    current_metrics = calculate_fairness_cost(current_times, alpha=alpha)
+    # 1. Titik awal: Centroid
+    initial_point = calculate_centroid(participants_coords)
+    initial_times = (await _evaluate_many([initial_point]))[0]
+    initial_metrics = calculate_fairness_cost(initial_times, alpha=alpha)
+    max_time_limit = initial_metrics["max_time"] + 30.0
 
-    initial_point = current_point
-    initial_metrics = current_metrics.copy()
-    iterations_done = 0
-    step_idx = 0
+    common = dict(
+        start_point=initial_point,
+        start_times=initial_times,
+        evaluate_many=_evaluate_many,
+        step_sizes_meters=step_sizes_meters,
+        max_iterations=max_iterations,
+        convergence_threshold_sec=convergence_threshold_sec,
+        alpha=alpha,
+    )
 
-    # 2. Iterasi Hill Climbing (Coarse-to-fine + Batch evaluation)
-    for iteration in range(1, max_iterations + 1):
-        iterations_done = iteration
+    # 2. Jalur bebas
+    free = await _hill_climb(**common)
+    chosen, strategy = free, "bebas"
 
-        # Cek apakah sudah cukup adil (disparity < 1 menit)
-        if current_metrics["disparity"] < convergence_threshold_sec:
-            break
-
-        step_m = step_sizes_meters[step_idx]
-        neighbors = generate_neighbors(current_point[0], current_point[1], step_m)
-        neighbors_times = await _evaluate_many(neighbors)
-
-        best_neighbor = None
-        best_neighbor_metrics = current_metrics
-        best_neighbor_times = current_times
-
-        for candidate, candidate_times in zip(neighbors, neighbors_times):
-            candidate_metrics = calculate_fairness_cost(candidate_times, alpha=alpha)
-            if candidate_metrics["cost"] < best_neighbor_metrics["cost"] - 1.0:
-                best_neighbor = candidate
-                best_neighbor_metrics = candidate_metrics
-                best_neighbor_times = candidate_times
-
-        # Jika ada tetangga yang lebih baik, pindah ke titik tersebut
-        if best_neighbor is not None:
-            current_point = best_neighbor
-            current_metrics = best_neighbor_metrics
-            current_times = best_neighbor_times
-        elif step_idx + 1 < len(step_sizes_meters):
-            # Perhalus radius langkah ke ukuran berikutnya
-            step_idx += 1
-        else:
-            # Local optimum tercapai (tidak ada tetangga yang lebih baik)
-            break
+    # 3. Jalur terkendala (hanya jika jalur bebas memperlama peserta terlama)
+    if free["metrics"]["max_time"] > initial_metrics["max_time"] + max_time_tolerance_sec:
+        constrained = await _hill_climb(**common, max_time_limit_sec=max_time_limit)
+        chosen, strategy = constrained, "terkendala"
 
     return {
-        "optimal_point": {"lat": current_point[0], "lng": current_point[1]},
+        "optimal_point": {"lat": chosen["point"][0], "lng": chosen["point"][1]},
         "initial_centroid": {"lat": initial_point[0], "lng": initial_point[1]},
-        "fairness_metrics": current_metrics,
+        "fairness_metrics": chosen["metrics"],
         "initial_metrics": initial_metrics,
-        "travel_times_seconds": current_times,
-        "iterations": iterations_done,
+        "travel_times_seconds": chosen["times"],
+        "iterations": chosen["iterations"],
+        "strategy": strategy,
+        "evaluated_points": len(coord_cache),
     }
 
 
