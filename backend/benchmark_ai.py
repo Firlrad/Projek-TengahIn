@@ -87,32 +87,37 @@ SCENARIOS = [
 async def run_benchmark():
     route_service = RouteService()
     print("\n### Tabel Perbandingan Keadilan Waktu Tempuh (OSRM Riil): Centroid vs Hill Climbing\n")
-    print("| Skenario Uji | Disparity Awal / Centroid (Menit) | Disparity Akhir / AI (Menit) | Pengurangan Ketimpangan | Iterasi | Koordinat Optimal (Lat, Lng) |")
-    print("| :--- | :---: | :---: | :---: | :---: | :--- |")
+    print("| Skenario Uji | Disparity Centroid | Disparity AI | Pengurangan | Terlama Centroid | Terlama AI | Jalur | Iterasi | Koordinat Optimal |")
+    print("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |")
 
     for sc in SCENARIOS:
         coords = [p[1] for p in sc["peserta"]]
         res = await optimize_meeting_point(
             participants_coords=coords,
-            route_calculator=route_service.get_durations_to_target,
-            max_iterations=15,
+            batch_route_calculator=route_service.get_durations_to_targets_batch,
         )
 
         disp_awal = res["initial_metrics"]["disparity"] / 60.0
         disp_akhir = res["fairness_metrics"]["disparity"] / 60.0
         reduksi = ((disp_awal - disp_akhir) / disp_awal * 100.0) if disp_awal > 0 else 0.0
         opt = res["optimal_point"]
+        max_awal = res["initial_metrics"]["max_time"] / 60.0
+        max_akhir = res["fairness_metrics"]["max_time"] / 60.0
 
         print(
             f"| {sc['nama']} "
             f"| {disp_awal:.2f} mnt "
             f"| {disp_akhir:.2f} mnt "
             f"| **-{reduksi:.1f}%** "
+            f"| {max_awal:.1f} mnt "
+            f"| {max_akhir:.1f} mnt "
+            f"| {res['strategy']} "
             f"| {res['iterations']} "
             f"| `{opt['lat']:.5f}, {opt['lng']:.5f}` |"
         )
 
-    print("\n*Catatan: Disparity = selisih waktu tempuh antara peserta terjauh dan terdekat.*\n")
+    print("\n*Catatan: Disparity = selisih waktu tempuh antara peserta terjauh dan terdekat. "
+          "Terlama = waktu tempuh peserta yang paling lama.*\n")
 
 
 if __name__ == "__main__":

@@ -17,6 +17,10 @@ from app.ai.optimizer import optimize_meeting_point
 from app.ai.scoring import rank_places
 
 route_service = RouteService()
+
+# Jumlah kandidat tempat yang dihitung waktu tempuhnya & jumlah rekomendasi yang dikirim
+MAX_PLACE_CANDIDATES = 20
+MAX_RECOMMENDATIONS = 5
 place_service = PlaceService()
 
 
@@ -121,7 +125,7 @@ async def find_meeting_point(request: MeetingPointRequest):
         else:
             opt_lat, opt_lng = float(opt_result[0]), float(opt_result[1])
 
-        # 3. Ambil rute jalan raya riil untuk tiap peserta secara paralel (concurrent)
+        # 3 & 4. Ambil rute tiap peserta dan cari tempat di sekitar titik optimal secara paralel
         route_tasks = [
             route_service.get_route(
                 origin_lat=p.location.lat,
@@ -132,7 +136,16 @@ async def find_meeting_point(request: MeetingPointRequest):
             )
             for p in request.participants
         ]
-        raw_routes = await asyncio.gather(*route_tasks)
+        places_task = place_service.search_nearby_places(
+            lat=opt_lat,
+            lng=opt_lng,
+            radius=request.radius or 800,
+            category=request.category or "cafe",
+        )
+        raw_routes, raw_places = await asyncio.gather(
+            asyncio.gather(*route_tasks),
+            places_task,
+        )
 
         participant_routes: List[RouteDetail] = []
         durations_minutes: List[float] = []
@@ -158,21 +171,31 @@ async def find_meeting_point(request: MeetingPointRequest):
         disparity_min = round(max(durations_minutes) - min(durations_minutes), 1)
         fairness_score = round(max(0.0, min(100.0, 100.0 - (disparity_min * 3.0))), 1)
 
-        # 4. Cari tempat kumpul terdekat via Overpass API
-        raw_places = await place_service.search_nearby_places(
-            lat=opt_lat,
-            lng=opt_lng,
-            radius=request.radius or 800,
-            category=request.category or "cafe",
-        )
+        # 5. Hitung waktu tempuh tiap peserta ke kandidat tempat (1 request OSRM Table),
+        #    supaya tempat yang direkomendasikan juga adil, bukan hanya titik optimalnya.
+        search_radius = float(request.radius or 800)
+        sorted_places = sorted(raw_places, key=lambda p: p.get("distance_meters", 0))
+        in_radius = [p for p in sorted_places if p.get("distance_meters", 0) <= search_radius]
+        # Radius tetap; jika tidak ada satu pun tempat di dalam radius, tampilkan beberapa terdekat
+        candidates = (in_radius or sorted_places[:3])[:MAX_PLACE_CANDIDATES]
+        if candidates:
+            place_times = await route_service.get_durations_to_targets_batch(
+                participants_coords=participants_coords,
+                target_coords=[(p["lat"], p["lng"]) for p in candidates],
+                mode=mode,
+            )
+            for place, times in zip(candidates, place_times):
+                place["travel_disparity_seconds"] = max(times) - min(times)
+                place["travel_max_seconds"] = max(times)
 
-        # 5. Rangking tempat menggunakan Weighted Scoring milik Firly (ambil top 5)
+        # 6. Rangking tempat menggunakan Weighted Scoring (keadilan + jarak + fasilitas)
         ranked_places = rank_places(
-            raw_places,
+            candidates,
             request.preferences or {},
-            max_radius=float(request.radius or 800),
+            max_radius=max(search_radius, max((p["distance_meters"] for p in candidates), default=0) + 1),
+            top_n=MAX_RECOMMENDATIONS,
         )
-        top_places = ranked_places[:5]
+        top_places = ranked_places
 
         recommendations = [
             PlaceRecommendation(
@@ -187,6 +210,16 @@ async def find_meeting_point(request: MeetingPointRequest):
                 has_power_sockets=bool(p.get("has_power_sockets", False)),
                 is_budget_friendly=bool(p.get("is_budget_friendly", False)),
                 is_24_hours=bool(p.get("is_24_hours", False)),
+                time_disparity_minutes=(
+                    round(p["travel_disparity_seconds"] / 60, 1)
+                    if p.get("travel_disparity_seconds") is not None
+                    else None
+                ),
+                max_travel_minutes=(
+                    round(p["travel_max_seconds"] / 60, 1)
+                    if p.get("travel_max_seconds") is not None
+                    else None
+                ),
             )
             for p in top_places
         ]

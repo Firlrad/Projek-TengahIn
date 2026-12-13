@@ -52,6 +52,12 @@ class PlaceRecommendation(BaseModel):
     has_power_sockets: bool = False
     is_budget_friendly: bool = False
     is_24_hours: bool = False
+    time_disparity_minutes: Optional[float] = Field(
+        None, description="Selisih waktu tempuh peserta terlama & tercepat ke tempat ini (menit)"
+    )
+    max_travel_minutes: Optional[float] = Field(
+        None, description="Waktu tempuh peserta terlama ke tempat ini (menit)"
+    )
 
 
 class MeetingPointResponse(BaseModel):

@@ -147,13 +147,13 @@ export default function Workspace({ onBackToHome, backendStatus }) {
   const [errorMessage, setErrorMessage] = useState('');
   const [copiedToast, setCopiedToast] = useState(false);
 
-  // Simulation Mode state
-  const [forceSimulation, setForceSimulation] = useState(() => {
+  // Simulation Mode: ikut status backend, kecuali pengguna memilih sendiri lewat tombol.
+  // (Dulu mode terkunci di SIMULASI jika workspace dibuka sebelum cek backend selesai.)
+  const [simulationOverride, setSimulationOverride] = useState(() => {
     const draft = readWorkspaceDraft();
-    return typeof draft.forceSimulation === 'boolean'
-      ? draft.forceSimulation
-      : backendStatus !== 'healthy';
+    return typeof draft.simulationOverride === 'boolean' ? draft.simulationOverride : null;
   });
+  const forceSimulation = simulationOverride ?? backendStatus !== 'healthy';
 
   // Pencarian dibuat tetap: fokus kafe di sekitar titik tengah, tanpa preferensi tambahan
   const transportMode = 'driving';
@@ -233,13 +233,13 @@ export default function Workspace({ onBackToHome, backendStatus }) {
           category,
           radius,
           selectedStudentTags,
-          forceSimulation
+          simulationOverride
         })
       );
     } catch {
       // ignore storage errors
     }
-  }, [participants, transportMode, category, radius, selectedStudentTags, forceSimulation]);
+  }, [participants, transportMode, category, radius, selectedStudentTags, simulationOverride]);
 
   // Save history to localStorage
   useEffect(() => {
@@ -687,7 +687,7 @@ Dihitung adil menggunakan TengahIn.`;
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setForceSimulation(!forceSimulation)}
+              onClick={() => setSimulationOverride(!forceSimulation)}
               title="Ganti antara mode simulasi dan backend live"
               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border-[1.5px] border-ink/25 hover:border-ink font-mono text-[11px] font-medium transition"
             >
@@ -1023,6 +1023,9 @@ Dihitung adil menggunakan TengahIn.`;
                               <span className="font-mono text-xs font-bold shrink-0">{cafe.score}</span>
                             </span>
                             <span className="block font-mono text-[11px] text-ink-500 mt-0.5">{cafe.dist} dari titik temu</span>
+                            {cafe.travelInfo && (
+                              <span className="block font-mono text-[11px] text-ink-700 mt-0.5">{cafe.travelInfo}</span>
+                            )}
                             <span className="block text-xs text-ink-700 mt-1.5 leading-relaxed">{cafe.note}</span>
                           </span>
                         </button>

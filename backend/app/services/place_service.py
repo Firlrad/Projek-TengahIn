@@ -1,3 +1,4 @@
+import asyncio
 import math
 import time
 from typing import Any, Dict, List, Tuple
@@ -158,20 +159,30 @@ class PlaceService:
         out center 20;
         """
 
-        data = None
         client = self._get_client()
-        for url in OVERPASS_URLS[:2]:
-            try:
-                response = await client.post(
-                    url,
-                    data={"data": overpass_query},
-                    headers={"User-Agent": "TengahIn-Backend/1.0"},
-                )
-                response.raise_for_status()
-                data = response.json()
-                break
-            except Exception as e:
-                print(f"[PlaceService] Gagal di {url}: {e}")
+
+        async def _query_mirror(url: str) -> Dict[str, Any]:
+            response = await client.post(
+                url,
+                data={"data": overpass_query},
+                headers={"User-Agent": "TengahIn-Backend/1.0"},
+            )
+            response.raise_for_status()
+            return response.json()
+
+        # Semua mirror Overpass ditanya bersamaan; jawaban valid pertama yang dipakai.
+        data = None
+        tasks = {asyncio.ensure_future(_query_mirror(url)): url for url in OVERPASS_URLS}
+        try:
+            for finished in asyncio.as_completed(list(tasks)):
+                try:
+                    data = await finished
+                    break
+                except Exception as e:
+                    print(f"[PlaceService] Satu mirror Overpass gagal: {e!r}")
+        finally:
+            for task in tasks:
+                task.cancel()
 
         places: List[Dict[str, Any]] = []
         seen_names = set()
