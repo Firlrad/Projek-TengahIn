@@ -1,12 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   MapPin,
-  Car,
-  Bike,
-  Footprints,
-  Coffee,
-  UtensilsCrossed,
-  Trees,
   Search,
   Crosshair,
   Trash2,
@@ -17,10 +11,6 @@ import {
   Copy,
   ArrowUpRight,
   AlertCircle,
-  Zap,
-  Wifi,
-  Moon,
-  Wallet,
   Clock,
   Fuel,
   PanelLeftClose,
@@ -43,6 +33,10 @@ const SURABAYA_SUGGESTIONS = [
   { name: 'Universitas Ciputra, CitraLand', lat: -7.2891, lng: 112.6325 },
   { name: 'Royal Plaza, Wonokromo', lat: -7.3094, lng: 112.7348 }
 ];
+
+// Radius pencarian kafe di sekitar titik tengah (tetap, tidak bisa diubah pengguna)
+const SEARCH_RADIUS_METERS = 1000;
+const NO_TAGS = [];
 
 const DEFAULT_RECOMMENDATIONS = [
   {
@@ -148,7 +142,6 @@ export default function Workspace({ onBackToHome, backendStatus }) {
   // Navigation & Layout states
   const [activeTab, setActiveTab] = useState('input'); // 'input' | 'results' | 'history'
   const [sidebarOpen, setSidebarOpen] = useState(true); // Toggleable sidebar
-  const [mapViewMode, setMapViewMode] = useState('leaflet'); // 'leaflet' | 'vector'
   const [isLoading, setIsLoading] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -162,14 +155,11 @@ export default function Workspace({ onBackToHome, backendStatus }) {
       : backendStatus !== 'healthy';
   });
 
-  // Preferences state
-  const [transportMode, setTransportMode] = useState(() => readWorkspaceDraft().transportMode || 'driving');
-  const [category, setCategory] = useState(() => readWorkspaceDraft().category || 'cafe');
-  const [radius, setRadius] = useState(() => readWorkspaceDraft().radius || 800);
-  const [selectedStudentTags, setSelectedStudentTags] = useState(() => {
-    const tags = readWorkspaceDraft().selectedStudentTags;
-    return Array.isArray(tags) ? tags : ['colokan', 'wifi'];
-  });
+  // Pencarian dibuat tetap: fokus kafe di sekitar titik tengah, tanpa preferensi tambahan
+  const transportMode = 'driving';
+  const category = 'cafe';
+  const radius = SEARCH_RADIUS_METERS;
+  const selectedStudentTags = NO_TAGS;
 
   // Participants state (with real coordinates)
   const [participants, setParticipants] = useState(() => {
@@ -212,8 +202,6 @@ export default function Workspace({ onBackToHome, backendStatus }) {
 
   // Map state
   const [focusedCafe, setFocusedCafe] = useState(null);
-  const [mapScale, setMapScale] = useState(1);
-  const [mapTranslate, setMapTranslate] = useState({ x: 0, y: 0 });
 
   // Escape key for modal
   useEffect(() => {
@@ -454,12 +442,6 @@ export default function Workspace({ onBackToHome, backendStatus }) {
     );
   };
 
-  const toggleStudentTag = (tagKey) => {
-    setSelectedStudentTags((prev) =>
-      prev.includes(tagKey) ? prev.filter((t) => t !== tagKey) : [...prev, tagKey]
-    );
-  };
-
   // Calculation trigger
   const handleCalculate = async () => {
     const emptyAddress = participants.some((p) => !p.address.trim());
@@ -569,10 +551,6 @@ export default function Workspace({ onBackToHome, backendStatus }) {
   const handleRestoreSession = async (session) => {
     const restoredParticipants = JSON.parse(JSON.stringify(session.participants));
     setParticipants(restoredParticipants);
-    if (session.transportMode) setTransportMode(session.transportMode);
-    if (session.category) setCategory(session.category);
-    if (session.radius) setRadius(session.radius);
-    if (Array.isArray(session.selectedStudentTags)) setSelectedStudentTags(session.selectedStudentTags);
 
     if (session.result) {
       setCalculationResult(session.result);
@@ -632,17 +610,10 @@ export default function Workspace({ onBackToHome, backendStatus }) {
   // Map Controls
   const handleFocusCafe = (cafe) => {
     setFocusedCafe(cafe);
-    setMapScale(1.3);
-    setMapTranslate({
-      x: (50 - cafe.x) * 3.5,
-      y: (50 - cafe.y) * 3.5
-    });
   };
 
   const resetMapZoom = () => {
     setFocusedCafe(null);
-    setMapScale(1);
-    setMapTranslate({ x: 0, y: 0 });
   };
 
   // Clean Share Text Formatter (No emojis)
@@ -686,25 +657,6 @@ Dihitung adil menggunakan TengahIn.`;
     { key: 'input', num: '01', label: 'Peserta' },
     { key: 'results', num: '02', label: 'Hasil' },
     { key: 'history', num: '03', label: `Riwayat · ${historySessions.length}` }
-  ];
-
-  const TRANSPORT = [
-    { key: 'driving', label: 'Motor / mobil', Icon: Car },
-    { key: 'cycling', label: 'Sepeda', Icon: Bike },
-    { key: 'walking', label: 'Jalan kaki', Icon: Footprints }
-  ];
-
-  const CATEGORIES = [
-    { key: 'cafe', label: 'Kafe', Icon: Coffee },
-    { key: 'restaurant', label: 'Resto', Icon: UtensilsCrossed },
-    { key: 'park', label: 'Taman', Icon: Trees }
-  ];
-
-  const STUDENT_TAGS = [
-    { key: 'colokan', label: 'Banyak colokan', Icon: Zap },
-    { key: 'wifi', label: 'Wi-Fi kencang', Icon: Wifi },
-    { key: 'midnight', label: 'Buka sampai malam', Icon: Moon },
-    { key: 'budget', label: 'Di bawah 25rb', Icon: Wallet }
   ];
 
   return (
@@ -923,82 +875,6 @@ Dihitung adil menggunakan TengahIn.`;
                 </button>
               </section>
 
-              {/* Preferences */}
-              <section className="px-4 pt-6 pb-8 border-t-2 border-ink/10 flex flex-col gap-5">
-                <h3 className="font-display font-bold text-lg">Preferensi</h3>
-
-                <Field label="Berangkat naik">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {TRANSPORT.map(({ key, label, Icon }) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setTransportMode(key)}
-                        className={`chip justify-center ${transportMode === key ? 'chip-on' : 'chip-off'}`}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </Field>
-
-                <Field label="Mau ke mana">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {CATEGORIES.map(({ key, label, Icon }) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setCategory(key)}
-                        className={`chip justify-center ${category === key ? 'chip-on' : 'chip-off'}`}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </Field>
-
-                <Field label="Wajib ada">
-                  <div className="flex flex-wrap gap-1.5">
-                    {STUDENT_TAGS.map(({ key, label, Icon }) => {
-                      const on = selectedStudentTags.includes(key);
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => toggleStudentTag(key)}
-                          aria-pressed={on}
-                          className={`chip ${on ? 'chip-on' : 'chip-off'}`}
-                        >
-                          {on ? <Check className="w-3.5 h-3.5" /> : <Icon className="w-3.5 h-3.5" />}
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </Field>
-
-                <Field
-                  label="Radius cari tempat"
-                  right={<span className="font-mono text-sm font-bold">{radius >= 1000 ? `${(radius / 1000).toFixed(1)} km` : `${radius} m`}</span>}
-                >
-                  <input
-                    type="range"
-                    min="200"
-                    max="2000"
-                    step="100"
-                    value={radius}
-                    onChange={(e) => setRadius(Number(e.target.value))}
-                    className="range-ink w-full mt-2"
-                    aria-label="Radius pencarian tempat"
-                  />
-                  <div className="flex justify-between font-mono text-[10px] text-ink-500 mt-2">
-                    <span>200 m</span>
-                    <span>2 km</span>
-                  </div>
-                </Field>
-              </section>
             </div>
           )}
 
@@ -1172,7 +1048,7 @@ Dihitung adil menggunakan TengahIn.`;
                   className="btn-ghost w-full mt-5 !py-2.5 text-sm"
                 >
                   <ArrowLeft className="w-4 h-4" />
-                  Ubah peserta / preferensi
+                  Ubah peserta
                 </button>
               </section>
             </div>
@@ -1254,65 +1130,21 @@ Dihitung adil menggunakan TengahIn.`;
 
       {/* ================= MAP ================= */}
       <main className="relative flex-1 h-[38vh] lg:h-screen overflow-hidden flex flex-col justify-between p-3 sm:p-4 z-10">
-        {mapViewMode === 'leaflet' ? (
-          <div className="absolute inset-0 z-0">
-            <MapView
-              participants={participants}
-              optimalPoint={{
-                name: calculationResult.optimalPoint,
-                lat: calculationResult.optimalLat,
-                lng: calculationResult.optimalLng
-              }}
-              recommendations={calculationResult.recommendations}
-              radius={radius}
-              focusedCafe={focusedCafe}
-              onSelectCafe={handleFocusCafe}
-              sidebarOpen={sidebarOpen}
-            />
-          </div>
-        ) : (
-          <div
-            id="map-viewport"
-            style={{
-              transform: `scale(${mapScale}) translate(${mapTranslate.x}px, ${mapTranslate.y}px)`,
-              transformOrigin: 'center center'
+        <div className="absolute inset-0 z-0">
+          <MapView
+            participants={participants}
+            optimalPoint={{
+              name: calculationResult.optimalPoint,
+              lat: calculationResult.optimalLat,
+              lng: calculationResult.optimalLng
             }}
-            className="absolute inset-0 map-grid transition-transform duration-500 ease-out select-none p-4"
-          >
-            <svg className="w-full h-full" viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid meet" aria-label="Peta skema titik temu">
-              <path d="M560 0 C 520 200, 640 420, 580 800" stroke="#BFD3DA" strokeWidth="36" fill="none" />
-              {[
-                'M820 520 H640 Q600 520 570 480 L480 390',
-                'M520 120 V300 Q520 340 500 360 L480 390',
-                'M160 560 H300 Q340 560 370 520 L480 390'
-              ].map((d, i) => (
-                <path key={i} d={d} stroke={lineColor(i)} strokeWidth="14" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-              ))}
-              {[
-                [820, 520],
-                [520, 120],
-                [160, 560]
-              ].map(([x, y], i) => (
-                <g key={i}>
-                  <circle cx={x} cy={y} r="16" fill="#FBF8F2" stroke="#17150F" strokeWidth="5" />
-                  <text x={x} y={y - 28} textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="20" fontWeight="700" fill="#17150F">
-                    {(participants[i]?.name || `Teman ${i + 1}`).toUpperCase()}
-                  </text>
-                </g>
-              ))}
-              <circle cx="480" cy="390" r="120" fill="#E5482A" fillOpacity="0.07" stroke="#E5482A" strokeWidth="3" strokeDasharray="10 8" />
-              <circle cx="480" cy="390" r="28" fill="#FBF8F2" stroke="#17150F" strokeWidth="7" />
-              <circle cx="480" cy="390" r="10" fill="#17150F" />
-              <g transform="translate(520 380)">
-                <rect width="250" height="56" rx="6" fill="#17150F" />
-                <text x="16" y="24" fontFamily="JetBrains Mono, monospace" fontSize="15" fontWeight="700" fill="#E5482A">TITIK TEMU</text>
-                <text x="16" y="44" fontFamily="JetBrains Mono, monospace" fontSize="15" fill="#F3EEE3">
-                  {calculationResult.optimalPoint.slice(0, 24)}
-                </text>
-              </g>
-            </svg>
-          </div>
-        )}
+            recommendations={calculationResult.recommendations}
+            radius={radius}
+            focusedCafe={focusedCafe}
+            onSelectCafe={handleFocusCafe}
+            sidebarOpen={sidebarOpen}
+          />
+        </div>
 
         {/* Top controls */}
         <div className="relative z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
@@ -1327,23 +1159,6 @@ Dihitung adil menggunakan TengahIn.`;
                 Panel
               </button>
             )}
-            <div className="inline-flex h-9 rounded-md bg-paper-50 border-2 border-ink shadow-hard-sm overflow-hidden text-xs font-semibold">
-              {[
-                ['leaflet', 'Peta'],
-                ['vector', 'Skema']
-              ].map(([key, label], i) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setMapViewMode(key)}
-                  className={`px-3 transition ${i > 0 ? 'border-l-2 border-ink' : ''} ${
-                    mapViewMode === key ? 'bg-ink text-paper' : 'hover:bg-paper-200'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           </div>
         </div>
 
@@ -1426,18 +1241,6 @@ Dihitung adil menggunakan TengahIn.`;
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function Field({ label, right, children }) {
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-2">
-        <span className="eyebrow">{label}</span>
-        {right}
-      </div>
-      {children}
     </div>
   );
 }
