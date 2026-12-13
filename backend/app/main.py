@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 from typing import List, Tuple
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,10 +16,21 @@ from app.services.place_service import PlaceService
 from app.ai.optimizer import optimize_meeting_point
 from app.ai.scoring import rank_places
 
+route_service = RouteService()
+place_service = PlaceService()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    await asyncio.gather(route_service.close(), place_service.close())
+
+
 app = FastAPI(
     title="TengahIn Backend API",
     description="API Pencarian Titik Temu Adil (Fair Meeting Point) berbasis Hill Climbing & Minimax Fairness",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 # Izinkan akses dari Frontend React (Vite)
@@ -33,9 +45,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-route_service = RouteService()
-place_service = PlaceService()
 
 
 def _format_duration(seconds: float) -> str:
@@ -70,29 +79,22 @@ async def find_meeting_point(request: MeetingPointRequest):
         ]
         mode = request.transport_mode or "driving"
 
-        # 1. Siapkan fungsi async route_calculator yang fleksibel (support 1 atau 2 argumen)
-        async def route_calculator(*args) -> List[float]:
-            if len(args) == 2:
-                # Jika Firly mengirim (lat, lng)
-                if isinstance(args[0], (int, float)) and isinstance(args[1], (int, float)):
-                    coords = participants_coords
-                    target = (float(args[0]), float(args[1]))
-                # Jika Firly mengirim (participants_coords, target_coord)
-                else:
-                    coords = args[0]
-                    target = args[1]
-            else:
-                coords = participants_coords
-                target = args[0]
-
-            return await route_service.get_durations_to_target(
+        # 1. Siapkan batch route calculator agar 1 iterasi Hill Climbing = 1 request OSRM Table
+        async def batch_route_calculator(
+            coords: List[Tuple[float, float]],
+            targets: List[Tuple[float, float]],
+        ) -> List[List[float]]:
+            return await route_service.get_durations_to_targets_batch(
                 participants_coords=coords,
-                target_coord=target,
+                target_coords=targets,
                 mode=mode,
             )
 
         # 2. Jalankan AI Hill Climbing (Minimax Fairness) milik Firly
-        opt_result = await optimize_meeting_point(participants_coords, route_calculator)
+        opt_result = await optimize_meeting_point(
+            participants_coords,
+            batch_route_calculator=batch_route_calculator,
+        )
 
         # Ekstrak (lat, lng) dari berbagai kemungkinan format return dict/tuple
         if isinstance(opt_result, dict):
@@ -165,7 +167,11 @@ async def find_meeting_point(request: MeetingPointRequest):
         )
 
         # 5. Rangking tempat menggunakan Weighted Scoring milik Firly (ambil top 5)
-        ranked_places = rank_places(raw_places, request.preferences or {})
+        ranked_places = rank_places(
+            raw_places,
+            request.preferences or {},
+            max_radius=float(request.radius or 800),
+        )
         top_places = ranked_places[:5]
 
         recommendations = [

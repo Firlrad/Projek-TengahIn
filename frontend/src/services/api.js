@@ -61,8 +61,107 @@ const calculateHaversineKm = (lat1, lon1, lat2, lon2) => {
   return R * c;
 };
 
-// Hill Climbing memanggil OSRM puluhan kali, jadi butuh waktu jauh lebih lama dari health check.
-const CALCULATE_TIMEOUT_MS = 180000;
+// Setelah optimasi batch OSRM, backend normalnya selesai dalam 2–10 detik.
+const CALCULATE_TIMEOUT_MS = 35000;
+
+const SIMULATION_PLACES_BY_CATEGORY = {
+  cafe: [
+    {
+      name: 'Historica Coffee & Pastry',
+      note: 'Wi-Fi 100 Mbps · Stopkontak tiap meja · Tenang',
+      tags: ['wifi', 'colokan'],
+      baseScore: 95,
+    },
+    {
+      name: 'Kopi Nalar Co-Working',
+      note: 'Ruang diskusi lega · Banyak colokan · Buka 24 Jam',
+      tags: ['wifi', 'colokan', 'midnight'],
+      baseScore: 92,
+    },
+    {
+      name: 'Teras Senja Cafe',
+      note: 'Harga mahasiswa (< 25rb) · Buka sampai 23.00 · Outdoor adem',
+      tags: ['budget', 'wifi', 'midnight'],
+      baseScore: 89,
+    },
+    {
+      name: 'Oost Koffie & Space',
+      note: 'Area indoor AC dingin & outdoor banyak colokan',
+      tags: ['colokan', 'wifi'],
+      baseScore: 86,
+    },
+    {
+      name: 'Titik Temu Mahasiswa',
+      note: 'Menu kopi & camilan terjangkau (< 25rb) · Dekat jalan utama',
+      tags: ['budget', 'colokan'],
+      baseScore: 83,
+    },
+  ],
+  restaurant: [
+    {
+      name: 'Warung Makan Mbak Yanti',
+      note: 'Paket nasi mahasiswa (< 25rb) · Meja besar buat rame-rame',
+      tags: ['budget'],
+      baseScore: 94,
+    },
+    {
+      name: 'Dapur Kayu Bistro & Wi-Fi',
+      note: 'Wi-Fi stabil · Banyak colokan · Buka sampai 23.00',
+      tags: ['wifi', 'colokan', 'midnight'],
+      baseScore: 91,
+    },
+    {
+      name: 'Bakmi & Kopi Sentral',
+      note: 'Harga ramah kantong (< 25rb) · Buka 24 jam · Parkir luas',
+      tags: ['budget', 'midnight'],
+      baseScore: 88,
+    },
+    {
+      name: 'Kedai Nusantara Tengah Kota',
+      note: 'Porsi sharing · Wi-Fi kencang · Stopkontak di sudut ruangan',
+      tags: ['wifi', 'colokan'],
+      baseScore: 85,
+    },
+    {
+      name: 'Sate & Soto Cak Haris',
+      note: 'Favorit mahasiswa (< 25rb) · Buka sampai tengah malam',
+      tags: ['budget', 'midnight'],
+      baseScore: 82,
+    },
+  ],
+  park: [
+    {
+      name: 'Taman Bungkul Surabaya',
+      note: 'Gratis (< 25rb) · Wi-Fi publik area · Terbuka 24 jam',
+      tags: ['budget', 'wifi', 'midnight'],
+      baseScore: 95,
+    },
+    {
+      name: 'Taman Apsari Pusat Kota',
+      note: 'Gratis (< 25rb) · Teduh & banyak bangku duduk · Buka 24 jam',
+      tags: ['budget', 'midnight'],
+      baseScore: 91,
+    },
+    {
+      name: 'Taman Prestasi Tepi Sungai',
+      note: 'Gratis (< 25rb) · Area rindang & spot kumpul santai',
+      tags: ['budget', 'wifi'],
+      baseScore: 88,
+    },
+    {
+      name: 'Taman Ekspresi Genteng',
+      note: 'Gratis (< 25rb) · Dekat halte · Nyaman buat diskusi sore',
+      tags: ['budget'],
+      baseScore: 85,
+    },
+    {
+      name: 'Hutan Kota & Taman Sejuk',
+      note: 'Gratis (< 25rb) · Akses 24 jam · Suasana tenang',
+      tags: ['budget', 'midnight'],
+      baseScore: 82,
+    },
+  ],
+};
 
 const fairnessLabel = (diffMinutes) => {
   if (diffMinutes > 8) return 'Cukup Adil';
@@ -166,14 +265,15 @@ const fromBackendResponse = (data, payload) => {
 };
 
 // Mode Cerdas: Mencoba menghubungkan ke backend terlebih dahulu.
-// Jika backend gagal, otomatis beralih ke simulasi dan mengembalikan alasan kegagalannya.
-export const calculateWithFallback = async (payload, forceSimulation = false) => {
+// Jika backend gagal/dibatalkan, otomatis beralih ke simulasi dan mengembalikan alasan kegagalannya.
+export const calculateWithFallback = async (payload, forceSimulation = false, options = {}) => {
   let fallbackReason = null;
 
   if (!forceSimulation) {
     try {
       const response = await apiClient.post('/api/find-meeting-point', toBackendRequest(payload), {
         timeout: CALCULATE_TIMEOUT_MS,
+        signal: options.signal,
       });
       if (response?.data?.optimal_point) {
         return {
@@ -184,8 +284,10 @@ export const calculateWithFallback = async (payload, forceSimulation = false) =>
       fallbackReason = 'Respons backend tidak lengkap.';
     } catch (err) {
       const detail = err.response?.data?.detail;
-      fallbackReason =
-        err.code === 'ECONNABORTED'
+      const isCanceled = err.code === 'ERR_CANCELED' || err.name === 'CanceledError';
+      fallbackReason = isCanceled
+        ? 'Pencarian backend dibatalkan.'
+        : err.code === 'ECONNABORTED'
           ? 'Backend terlalu lama merespons.'
           : typeof detail === 'string'
             ? detail
@@ -197,7 +299,7 @@ export const calculateWithFallback = async (payload, forceSimulation = false) =>
   }
 
   // Simulasi kalkulasi alami dengan jeda proses halus
-  await new Promise((res) => setTimeout(res, 850));
+  await new Promise((res) => setTimeout(res, 650));
 
   // Hitung koordinat centroid geometris riil dari peserta
   const validParticipants = payload.participants.filter(
@@ -212,16 +314,18 @@ export const calculateWithFallback = async (payload, forceSimulation = false) =>
     optLng = validParticipants.reduce((acc, p) => acc + p.lng, 0) / validParticipants.length;
   }
 
-  // Hitung jarak jalan raya estimasi (faktor rute darat ~1.3x jarak lurus)
+  const mode = payload.transportMode || 'driving';
+  const modeSpeedKmh = mode === 'walking' ? 5 : mode === 'cycling' ? 14 : 26;
+  const overheadMins = mode === 'walking' ? 1 : mode === 'cycling' ? 2 : 3;
+
+  // Hitung jarak jalan raya estimasi (faktor rute darat ~1.35x jarak lurus)
   const participantRoutes = payload.participants.map((p, idx) => {
     const pLat = typeof p.lat === 'number' ? p.lat : optLat + (Math.random() - 0.5) * 0.04;
     const pLng = typeof p.lng === 'number' ? p.lng : optLng + (Math.random() - 0.5) * 0.04;
 
     const straightDist = calculateHaversineKm(pLat, pLng, optLat, optLng);
-    const roadDist = Math.max(0.7, parseFloat((straightDist * 1.35).toFixed(1)));
-    
-    // Kecepatan motor perkotaan rata-rata 25-30 km/jam + lampu merah 3-4 menit
-    const durationMin = Math.max(6, Math.round((roadDist / 26) * 60 + 3));
+    const roadDist = Math.max(0.4, parseFloat((straightDist * 1.35).toFixed(1)));
+    const durationMin = Math.max(4, Math.round((roadDist / modeSpeedKmh) * 60 + overheadMins));
 
     return {
       id: p.id || idx + 1,
@@ -245,36 +349,50 @@ export const calculateWithFallback = async (payload, forceSimulation = false) =>
   if (maxDiff > 8) fairnessRating = 'Cukup Adil';
   else if (maxDiff > 5) fairnessRating = 'Adil';
 
-  // Daftar nama tempat rekomendasi dinamis berpusat di titik optimal
-  const cafeTemplates = [
-    { name: 'Historica Coffee & Pastry', note: 'Wi-Fi 100 Mbps · Stopkontak tiap meja · Tenang', score: '95% Match' },
-    { name: 'Kopi Nalar Co-Working', note: 'Ruang diskusi lega · Parkir motor/mobil luas · Buka 24 Jam', score: '92% Match' },
-    { name: 'Teras Senja Cafe', note: 'Harga mahasiswa (< 20rb) · Buka sampai 23.00 · Outdoor adem', score: '89% Match' },
-    { name: 'Oost Koffie & Space', note: 'Area indoor AC dingin & outdoor banyak colokan', score: '86% Match' },
-    { name: 'Titik Temu Mahasiswa', note: 'Menu kopi & camilan terjangkau · Dekat akses jalan utama', score: '83% Match' },
-  ];
+  const selectedCategory = payload.category || 'cafe';
+  const templates = SIMULATION_PLACES_BY_CATEGORY[selectedCategory] || SIMULATION_PLACES_BY_CATEGORY.cafe;
+  const requestedTags = Array.isArray(payload.preferences) ? payload.preferences : [];
+  const searchRadiusMeters = Number(payload.radius) || 800;
 
-  const recommendations = cafeTemplates.map((item, idx) => {
-    const offsets = [
-      [-0.002, -0.0015],
-      [0.0018, 0.0022],
-      [-0.003, 0.0028],
-      [0.0025, -0.002],
-      [0.001, -0.0032],
-    ];
-    const cLat = optLat + offsets[idx % offsets.length][0];
-    const cLng = optLng + offsets[idx % offsets.length][1];
-    const distMeter = Math.round(calculateHaversineKm(optLat, optLng, cLat, cLng) * 1000);
+  // Skala jarak tempat simulasi agar proporsional dengan radius pilihan user (20% - 85% radius)
+  const unitOffsets = [
+    [-0.28, -0.21],
+    [0.32, 0.36],
+    [-0.5, 0.45],
+    [0.55, -0.38],
+    [0.24, -0.74],
+  ];
+  const radiusDegLat = searchRadiusMeters / 111320;
+  const radiusDegLng = searchRadiusMeters / (111320 * Math.cos((optLat * Math.PI) / 180));
+
+  const scoredTemplates = templates.map((item, idx) => {
+    const matchedCount = requestedTags.filter((t) => item.tags.includes(t)).length;
+    const tagBonus = requestedTags.length ? (matchedCount / requestedTags.length) * 10 - (requestedTags.length - matchedCount) * 3 : 0;
+    const computedScore = Math.max(60, Math.min(99, Math.round(item.baseScore + tagBonus - idx)));
+    return { ...item, computedScore, matchedCount, origIdx: idx };
+  });
+
+  scoredTemplates.sort((a, b) => b.computedScore - a.computedScore || a.origIdx - b.origIdx);
+
+  const recommendations = scoredTemplates.map((item, idx) => {
+    const [oy, ox] = unitOffsets[idx % unitOffsets.length];
+    const cLat = optLat + oy * radiusDegLat;
+    const cLng = optLng + ox * radiusDegLng;
+    const distMeter = Math.min(
+      searchRadiusMeters,
+      Math.max(80, Math.round(calculateHaversineKm(optLat, optLng, cLat, cLng) * 1000))
+    );
 
     return {
       name: item.name,
       dist: `${distMeter} m`,
-      score: item.score,
+      score: `${item.computedScore}% Match`,
       note: item.note,
+      tags: item.tags,
       lat: cLat,
       lng: cLng,
-      x: 50 + offsets[idx % offsets.length][1] * 3000,
-      y: 50 + offsets[idx % offsets.length][0] * 3000,
+      x: 50 + ox * 35,
+      y: 50 + oy * 35,
     };
   });
 

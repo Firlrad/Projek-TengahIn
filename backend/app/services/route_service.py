@@ -36,8 +36,22 @@ def _estimate_fallback_duration(distance_meters: float, mode: str = "driving") -
 
 
 class RouteService:
-    def __init__(self, timeout: float = 10.0):
+    def __init__(self, timeout: float = 6.0):
         self.timeout = timeout
+        self._client: httpx.AsyncClient | None = None
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(
+                timeout=self.timeout,
+                limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+            )
+        return self._client
+
+    async def close(self) -> None:
+        if self._client is not None and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
 
     async def get_route(
         self,
@@ -60,10 +74,10 @@ class RouteService:
         )
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.get(url)
-                response.raise_for_status()
-                data = response.json()
+            client = self._get_client()
+            response = await client.get(url, timeout=max(self.timeout, 8.0))
+            response.raise_for_status()
+            data = response.json()
 
             if data.get("code") == "Ok" and data.get("routes"):
                 route = data["routes"][0]
@@ -102,10 +116,10 @@ class RouteService:
         url = f"{OSRM_BASE_URL}/table/v1/{profile}/{coords_str}?annotations=duration"
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.get(url)
-                response.raise_for_status()
-                data = response.json()
+            client = self._get_client()
+            response = await client.get(url)
+            response.raise_for_status()
+            data = response.json()
 
             if data.get("code") == "Ok" and data.get("durations"):
                 return data["durations"]
@@ -127,6 +141,65 @@ class RouteService:
                     matrix[i][j] = _estimate_fallback_duration(dist, profile)
         return matrix
 
+    async def get_durations_to_targets_batch(
+        self,
+        participants_coords: List[Tuple[float, float]],
+        target_coords: List[Tuple[float, float]],
+        mode: str = "driving",
+    ) -> List[List[float]]:
+        """
+        Menghitung durasi (detik) dari semua peserta ke banyak titik kandidat sekaligus
+        dalam 1 HTTP request OSRM Table.
+        Mengembalikan list berukuran len(target_coords), tiap elemen berisi durasi tiap peserta.
+        """
+        if not target_coords:
+            return []
+
+        profile = MODE_MAPPING.get(mode, "driving")
+        num_participants = len(participants_coords)
+        all_coords = list(participants_coords) + list(target_coords)
+        coords_str = ";".join([f"{lng},{lat}" for lat, lng in all_coords])
+
+        sources = ";".join(str(i) for i in range(num_participants))
+        destinations = ";".join(str(num_participants + j) for j in range(len(target_coords)))
+
+        url = (
+            f"{OSRM_BASE_URL}/table/v1/{profile}/{coords_str}"
+            f"?sources={sources}&destinations={destinations}&annotations=duration"
+        )
+
+        try:
+            client = self._get_client()
+            response = await client.get(url, timeout=5.0)
+            response.raise_for_status()
+            data = response.json()
+
+            if data.get("code") == "Ok" and data.get("durations"):
+                durations_matrix = data["durations"]
+                return [
+                    [
+                        float(durations_matrix[p_idx][t_idx])
+                        if durations_matrix[p_idx][t_idx] is not None
+                        else 9999.0
+                        for p_idx in range(num_participants)
+                    ]
+                    for t_idx in range(len(target_coords))
+                ]
+        except Exception as e:
+            print(f"[RouteService] OSRM batch table error, pakai fallback: {e}")
+
+        # Fallback per target jika OSRM limit/timeout
+        return [
+            [
+                _estimate_fallback_duration(
+                    _haversine_distance_meters(lat, lng, t_lat, t_lng),
+                    profile,
+                )
+                for lat, lng in participants_coords
+            ]
+            for t_lat, t_lng in target_coords
+        ]
+
     async def get_durations_to_target(
         self,
         participants_coords: List[Tuple[float, float]],
@@ -136,38 +209,10 @@ class RouteService:
         """
         Helper cepat (1x request OSRM Table) untuk menghitung durasi (detik)
         dari semua peserta ke 1 titik kandidat target.
-        Cocok digunakan sebagai `route_calculator` pada Hill Climbing Firly.
         """
-        profile = MODE_MAPPING.get(mode, "driving")
-        all_coords = list(participants_coords) + [target_coord]
-        coords_str = ";".join([f"{lng},{lat}" for lat, lng in all_coords])
-
-        sources = ";".join(str(i) for i in range(len(participants_coords)))
-        destination = str(len(participants_coords))
-
-        url = (
-            f"{OSRM_BASE_URL}/table/v1/{profile}/{coords_str}"
-            f"?sources={sources}&destinations={destination}&annotations=duration"
+        batch_result = await self.get_durations_to_targets_batch(
+            participants_coords=participants_coords,
+            target_coords=[target_coord],
+            mode=mode,
         )
-
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.get(url)
-                response.raise_for_status()
-                data = response.json()
-
-            if data.get("code") == "Ok" and data.get("durations"):
-                # Format durations: [[dur_0], [dur_1], ...]
-                return [
-                    float(row[0]) if row[0] is not None else 9999.0
-                    for row in data["durations"]
-                ]
-        except Exception as e:
-            print(f"[RouteService] OSRM get_durations_to_target error, pakai fallback: {e}")
-
-        # Fallback jika OSRM limit saat iterasi Hill Climbing
-        durations = []
-        for lat, lng in participants_coords:
-            dist = _haversine_distance_meters(lat, lng, target_coord[0], target_coord[1])
-            durations.append(_estimate_fallback_duration(dist, profile))
-        return durations
+        return batch_result[0]

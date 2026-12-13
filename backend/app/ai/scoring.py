@@ -65,7 +65,17 @@ def rank_places(
     if not places:
         return []
 
-    prefs = preferences or {}
+    raw_prefs = preferences or {}
+    if isinstance(raw_prefs, list):
+        prefs = {
+            "wifi": "wifi" in raw_prefs,
+            "power_sockets": "colokan" in raw_prefs or "power_sockets" in raw_prefs,
+            "budget_friendly": "budget" in raw_prefs or "budget_friendly" in raw_prefs,
+            "open_24h": "midnight" in raw_prefs or "open_24h" in raw_prefs,
+        }
+    else:
+        prefs = raw_prefs
+
     pref_wifi = prefs.get("wifi", False)
     pref_sockets = prefs.get("power_sockets", False)
     pref_budget = prefs.get("budget_friendly", False)

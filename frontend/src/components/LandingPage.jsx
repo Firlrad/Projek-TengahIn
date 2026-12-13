@@ -86,7 +86,7 @@ export default function LandingPage({ onStartSearching }) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col paper-grain text-ink font-body animate-fade-in">
+    <div className="min-h-screen flex flex-col paper-grain text-ink font-body animate-fade-in overflow-x-hidden">
       {/* ───────── Header ───────── */}
       <header className="sticky top-0 z-30 bg-paper/90 backdrop-blur-sm border-b-2 border-ink">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">

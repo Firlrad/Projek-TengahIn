@@ -18,14 +18,19 @@ export default function MapView({
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const layerGroupRef = useRef(null);
+  const initialCenterRef = useRef([optimalPoint.lat || -7.2685, optimalPoint.lng || 112.76]);
+  const onSelectCafeRef = useRef(onSelectCafe);
+
+  useEffect(() => {
+    onSelectCafeRef.current = onSelectCafe;
+  }, [onSelectCafe]);
 
   // Inisialisasi peta Leaflet
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
     if (!mapInstanceRef.current) {
-      const initialLat = optimalPoint.lat || -7.2685;
-      const initialLng = optimalPoint.lng || 112.76;
+      const [initialLat, initialLng] = initialCenterRef.current;
 
       const map = L.map(mapContainerRef.current, {
         center: [initialLat, initialLng],
@@ -201,7 +206,7 @@ export default function MapView({
 
       const cafeMarker = L.marker([cLat, cLng], { icon: cafeIcon }).addTo(layerGroup);
       cafeMarker.on('click', () => {
-        if (onSelectCafe) onSelectCafe(cafe);
+        if (onSelectCafeRef.current) onSelectCafeRef.current(cafe);
       });
 
       cafeMarker.bindPopup(`
@@ -220,17 +225,17 @@ export default function MapView({
   }, [participants, optimalPoint, recommendations, radius, focusedCafe]);
 
   // Efek terbang/pan ketika salah satu kartu kafe diklik
+  const optLatForFly = optimalPoint.lat || -7.2685;
+  const optLngForFly = optimalPoint.lng || 112.76;
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !focusedCafe) return;
 
-    const optLat = optimalPoint.lat || -7.2685;
-    const optLng = optimalPoint.lng || 112.76;
-    const targetLat = typeof focusedCafe.lat === 'number' ? focusedCafe.lat : optLat;
-    const targetLng = typeof focusedCafe.lng === 'number' ? focusedCafe.lng : optLng;
+    const targetLat = typeof focusedCafe.lat === 'number' ? focusedCafe.lat : optLatForFly;
+    const targetLng = typeof focusedCafe.lng === 'number' ? focusedCafe.lng : optLngForFly;
 
     map.flyTo([targetLat, targetLng], 16, { duration: 1.2 });
-  }, [focusedCafe]);
+  }, [focusedCafe, optLatForFly, optLngForFly]);
 
   return (
     <div className="w-full h-full relative overflow-hidden select-none">

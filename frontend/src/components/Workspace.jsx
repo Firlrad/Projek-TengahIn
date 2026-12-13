@@ -102,6 +102,48 @@ const DEFAULT_RECOMMENDATIONS = [
   }
 ];
 
+let uniqueIdCounter = 0;
+const createUniqueId = (prefix = 'id') => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  uniqueIdCounter += 1;
+  return `${prefix}-${uniqueIdCounter}`;
+};
+
+const DEFAULT_PARTICIPANTS = [
+  { id: 1, name: 'Raka', address: 'ITS Sukolilo, Surabaya Timur', color: 'bg-indigo-600', lat: -7.28197, lng: 112.79532 },
+  { id: 2, name: 'Sinta', address: 'Unair Kampus B, Gubeng', color: 'bg-amber-500', lat: -7.27138, lng: 112.75882 },
+  { id: 3, name: 'Dimas', address: 'Pakuwon Mall, Surabaya Barat', color: 'bg-rose-500', lat: -7.29745, lng: 112.67568 }
+];
+
+const DEFAULT_CALCULATION_RESULT = {
+  optimalPoint: 'Dharmahusada',
+  optimalLat: -7.2685,
+  optimalLng: 112.76,
+  fairnessScore: 'Sangat Adil',
+  timeDiff: '3 menit',
+  minDuration: '11 menit',
+  maxDuration: '14 menit',
+  routes: [
+    { name: 'Raka (ITS Sukolilo)', duration: '12 mnt', distance: '4.2 km', distNum: 4.2, color: 'bg-indigo-600' },
+    { name: 'Sinta (Unair Kampus B)', duration: '11 mnt', distance: '3.1 km', distNum: 3.1, color: 'bg-amber-500' },
+    { name: 'Dimas (Pakuwon Mall)', duration: '14 mnt', distance: '6.4 km', distNum: 6.4, color: 'bg-rose-500' }
+  ],
+  recommendations: DEFAULT_RECOMMENDATIONS
+};
+
+const WORKSPACE_DRAFT_KEY = 'tengahin_workspace_draft';
+
+const readWorkspaceDraft = () => {
+  try {
+    const raw = sessionStorage.getItem(WORKSPACE_DRAFT_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
 export default function Workspace({ onBackToHome, backendStatus }) {
   // Navigation & Layout states
   const [activeTab, setActiveTab] = useState('input'); // 'input' | 'results' | 'history'
@@ -113,42 +155,39 @@ export default function Workspace({ onBackToHome, backendStatus }) {
   const [copiedToast, setCopiedToast] = useState(false);
 
   // Simulation Mode state
-  const [forceSimulation, setForceSimulation] = useState(backendStatus !== 'healthy');
+  const [forceSimulation, setForceSimulation] = useState(() => {
+    const draft = readWorkspaceDraft();
+    return typeof draft.forceSimulation === 'boolean'
+      ? draft.forceSimulation
+      : backendStatus !== 'healthy';
+  });
 
   // Preferences state
-  const [transportMode, setTransportMode] = useState('driving');
-  const [category, setCategory] = useState('cafe');
-  const [radius, setRadius] = useState(800);
-  const [selectedStudentTags, setSelectedStudentTags] = useState(['colokan', 'wifi']);
+  const [transportMode, setTransportMode] = useState(() => readWorkspaceDraft().transportMode || 'driving');
+  const [category, setCategory] = useState(() => readWorkspaceDraft().category || 'cafe');
+  const [radius, setRadius] = useState(() => readWorkspaceDraft().radius || 800);
+  const [selectedStudentTags, setSelectedStudentTags] = useState(() => {
+    const tags = readWorkspaceDraft().selectedStudentTags;
+    return Array.isArray(tags) ? tags : ['colokan', 'wifi'];
+  });
 
   // Participants state (with real coordinates)
-  const [participants, setParticipants] = useState([
-    { id: 1, name: 'Raka', address: 'ITS Sukolilo, Surabaya Timur', color: 'bg-indigo-600', lat: -7.28197, lng: 112.79532 },
-    { id: 2, name: 'Sinta', address: 'Unair Kampus B, Gubeng', color: 'bg-amber-500', lat: -7.27138, lng: 112.75882 },
-    { id: 3, name: 'Dimas', address: 'Pakuwon Mall, Surabaya Barat', color: 'bg-rose-500', lat: -7.29745, lng: 112.67568 }
-  ]);
+  const [participants, setParticipants] = useState(() => {
+    const savedParticipants = readWorkspaceDraft().participants;
+    return Array.isArray(savedParticipants) && savedParticipants.length >= 2
+      ? savedParticipants
+      : DEFAULT_PARTICIPANTS;
+  });
   const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(null);
   const [liveGeocodeResults, setLiveGeocodeResults] = useState([]);
   const [isSearchingGeocode, setIsSearchingGeocode] = useState(false);
   const [locatingIdx, setLocatingIdx] = useState(null);
   const debounceTimerRef = useRef(null);
+  const abortControllerRef = useRef(null);
+  const gpsTimerRef = useRef(null);
 
   // Calculation Results state
-  const [calculationResult, setCalculationResult] = useState({
-    optimalPoint: 'Dharmahusada',
-    optimalLat: -7.2685,
-    optimalLng: 112.76,
-    fairnessScore: 'Sangat Adil',
-    timeDiff: '3 menit',
-    minDuration: '11 menit',
-    maxDuration: '14 menit',
-    routes: [
-      { name: 'Raka (ITS Sukolilo)', duration: '12 mnt', distance: '4.2 km', distNum: 4.2, color: 'bg-indigo-600' },
-      { name: 'Sinta (Unair Kampus B)', duration: '11 mnt', distance: '3.1 km', distNum: 3.1, color: 'bg-amber-500' },
-      { name: 'Dimas (Pakuwon Mall)', duration: '14 mnt', distance: '6.4 km', distNum: 6.4, color: 'bg-rose-500' }
-    ],
-    recommendations: DEFAULT_RECOMMENDATIONS
-  });
+  const [calculationResult, setCalculationResult] = useState(DEFAULT_CALCULATION_RESULT);
 
   // History state (saved in localStorage)
   const [historySessions, setHistorySessions] = useState(() => {
@@ -159,14 +198,11 @@ export default function Workspace({ onBackToHome, backendStatus }) {
           id: 'sample-1',
           date: 'Hari ini, 19.30',
           participantCount: 3,
-          participants: [
-            { id: 1, name: 'Raka', address: 'ITS Sukolilo, Surabaya Timur', color: 'bg-indigo-600', lat: -7.28197, lng: 112.79532 },
-            { id: 2, name: 'Sinta', address: 'Unair Kampus B, Gubeng', color: 'bg-amber-500', lat: -7.27138, lng: 112.75882 },
-            { id: 3, name: 'Dimas', address: 'Pakuwon Mall, Surabaya Barat', color: 'bg-rose-500', lat: -7.29745, lng: 112.67568 }
-          ],
+          participants: DEFAULT_PARTICIPANTS,
           optimalPoint: 'Dharmahusada',
           topCafe: 'Historica Coffee & Pastry',
-          timeDiff: 'Beda 3 menit'
+          timeDiff: 'Beda 3 menit',
+          result: DEFAULT_CALCULATION_RESULT
         }
       ];
     } catch {
@@ -198,6 +234,25 @@ export default function Workspace({ onBackToHome, backendStatus }) {
     };
   }, [showAiModal]);
 
+  // Save workspace draft to sessionStorage so navigating back to home keeps user input
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        WORKSPACE_DRAFT_KEY,
+        JSON.stringify({
+          participants,
+          transportMode,
+          category,
+          radius,
+          selectedStudentTags,
+          forceSimulation
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [participants, transportMode, category, radius, selectedStudentTags, forceSimulation]);
+
   // Save history to localStorage
   useEffect(() => {
     try {
@@ -206,6 +261,14 @@ export default function Workspace({ onBackToHome, backendStatus }) {
       console.warn('Gagal menyimpan riwayat ke localStorage:', e);
     }
   }, [historySessions]);
+
+  // Cleanup timers / pending requests on unmount
+  useEffect(() => {
+    return () => {
+      if (gpsTimerRef.current) clearTimeout(gpsTimerRef.current);
+      if (abortControllerRef.current) abortControllerRef.current.abort();
+    };
+  }, []);
 
   // Click outside to close address suggestions
   useEffect(() => {
@@ -285,7 +348,7 @@ export default function Workspace({ onBackToHome, backendStatus }) {
     setParticipants((prev) => [
       ...prev,
       {
-        id: Date.now(),
+        id: createUniqueId('p'),
         name: `Teman ${prev.length + 1}`,
         address: '',
         color: colors[prev.length % colors.length],
@@ -307,36 +370,77 @@ export default function Workspace({ onBackToHome, backendStatus }) {
 
   const handleUseMyLocation = (index) => {
     if (!navigator.geolocation) {
+      setErrorMessage('Browser tidak mendukung GPS. Menggunakan lokasi default.');
       updateParticipant(index, 'address', 'Lokasi Saya (Gubeng, Surabaya)');
       return;
     }
 
+    if (gpsTimerRef.current) clearTimeout(gpsTimerRef.current);
     setLocatingIdx(index);
+    let settled = false;
+
+    const fallbackToDefault = (msg) => {
+      if (settled) return;
+      settled = true;
+      if (gpsTimerRef.current) {
+        clearTimeout(gpsTimerRef.current);
+        gpsTimerRef.current = null;
+      }
+      setLocatingIdx(null);
+      setErrorMessage(msg);
+      setParticipants((prev) => {
+        const next = [...prev];
+        if (next[index]) {
+          next[index] = {
+            ...next[index],
+            address: 'Lokasi Saya (Gubeng, Surabaya)',
+            lat: -7.2685,
+            lng: 112.7521
+          };
+        }
+        return next;
+      });
+    };
+
+    gpsTimerRef.current = setTimeout(() => {
+      fallbackToDefault('Sinyal GPS terlalu lama merespons. Menggunakan lokasi default.');
+    }, 7500);
+
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
+        if (settled) return;
+        settled = true;
+        if (gpsTimerRef.current) {
+          clearTimeout(gpsTimerRef.current);
+          gpsTimerRef.current = null;
+        }
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
         try {
           const streetAddress = await reverseGeocode(lat, lng);
           setParticipants((prev) => {
             const next = [...prev];
-            next[index] = {
-              ...next[index],
-              address: streetAddress,
-              lat,
-              lng
-            };
+            if (next[index]) {
+              next[index] = {
+                ...next[index],
+                address: streetAddress,
+                lat,
+                lng
+              };
+            }
             return next;
           });
         } catch {
           setParticipants((prev) => {
             const next = [...prev];
-            next[index] = {
-              ...next[index],
-              address: `Lokasi GPS Saya (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
-              lat,
-              lng
-            };
+            if (next[index]) {
+              next[index] = {
+                ...next[index],
+                address: `Lokasi GPS Saya (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+                lat,
+                lng
+              };
+            }
             return next;
           });
         } finally {
@@ -344,11 +448,9 @@ export default function Workspace({ onBackToHome, backendStatus }) {
         }
       },
       () => {
-        setLocatingIdx(null);
-        setErrorMessage('Gagal mendeteksi sinyal GPS. Menggunakan lokasi default.');
-        updateParticipant(index, 'address', 'Lokasi Saya (Gubeng, Surabaya)');
+        fallbackToDefault('Gagal mendeteksi sinyal GPS. Menggunakan lokasi default.');
       },
-      { timeout: 8000, enableHighAccuracy: true }
+      { timeout: 6500, maximumAge: 60000, enableHighAccuracy: false }
     );
   };
 
@@ -370,6 +472,12 @@ export default function Workspace({ onBackToHome, backendStatus }) {
       return;
     }
 
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setErrorMessage('');
     setIsLoading(true);
 
@@ -382,14 +490,16 @@ export default function Workspace({ onBackToHome, backendStatus }) {
         preferences: selectedStudentTags
       };
 
-      const result = await calculateWithFallback(payload, forceSimulation);
+      const result = await calculateWithFallback(payload, forceSimulation, {
+        signal: controller.signal
+      });
 
       const optimalName = result.data.optimal_point?.name || 'Dharmahusada';
-      const maxDiff = result.data.optimal_point?.max_diff_minutes || 3;
-      const minDur = result.data.optimal_point?.min_duration_minutes || 11;
-      const maxDur = result.data.optimal_point?.max_duration_minutes || 14;
+      const maxDiff = result.data.optimal_point?.max_diff_minutes ?? 3;
+      const minDur = result.data.optimal_point?.min_duration_minutes ?? 11;
+      const maxDur = result.data.optimal_point?.max_duration_minutes ?? 14;
 
-      setCalculationResult({
+      const nextResult = {
         optimalPoint: optimalName,
         optimalLat: result.data.optimal_point?.lat || -7.2685,
         optimalLng: result.data.optimal_point?.lng || 112.76,
@@ -410,20 +520,28 @@ export default function Workspace({ onBackToHome, backendStatus }) {
         recommendations: result.data.recommendations?.length ? result.data.recommendations : DEFAULT_RECOMMENDATIONS,
         isSimulated: result.isSimulated,
         fallbackReason: result.fallbackReason || null
-      });
+      };
 
-      // Save to History automatically
+      setCalculationResult(nextResult);
+
+      // Save to History automatically (including full calculation result)
+      const now = new Date();
       const newSession = {
-        id: 'session-' + Date.now(),
+        id: createUniqueId('session'),
         date:
-          new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
+          now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
           ', ' +
-          new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
+          now.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
         participantCount: participants.length,
         participants: JSON.parse(JSON.stringify(participants)),
+        transportMode,
+        category,
+        radius,
+        selectedStudentTags: [...selectedStudentTags],
         optimalPoint: optimalName,
-        topCafe: result.data.recommendations?.[0]?.name || 'Historica Coffee & Pastry',
-        timeDiff: `Beda ${maxDiff} menit`
+        topCafe: nextResult.recommendations?.[0]?.name || 'Historica Coffee & Pastry',
+        timeDiff: `Beda ${maxDiff} menit`,
+        result: nextResult
       };
 
       setHistorySessions((prev) => [newSession, ...prev.slice(0, 9)]);
@@ -434,12 +552,68 @@ export default function Workspace({ onBackToHome, backendStatus }) {
     } catch {
       setIsLoading(false);
       setErrorMessage('Terjadi kendala saat kalkulasi. Menggunakan mode simulasi offline.');
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+    }
+  };
+
+  const handleCancelLiveToSimulation = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
     }
   };
 
   // Restore history session
-  const handleRestoreSession = (session) => {
-    setParticipants(JSON.parse(JSON.stringify(session.participants)));
+  const handleRestoreSession = async (session) => {
+    const restoredParticipants = JSON.parse(JSON.stringify(session.participants));
+    setParticipants(restoredParticipants);
+    if (session.transportMode) setTransportMode(session.transportMode);
+    if (session.category) setCategory(session.category);
+    if (session.radius) setRadius(session.radius);
+    if (Array.isArray(session.selectedStudentTags)) setSelectedStudentTags(session.selectedStudentTags);
+
+    if (session.result) {
+      setCalculationResult(session.result);
+    } else if (session.id === 'sample-1') {
+      setCalculationResult(DEFAULT_CALCULATION_RESULT);
+    } else {
+      // Fallback untuk riwayat lama yang belum menyimpan snapshot result
+      const recomputed = await calculateWithFallback(
+        {
+          participants: restoredParticipants,
+          transportMode: session.transportMode || transportMode,
+          category: session.category || category,
+          radius: session.radius || radius,
+          preferences: session.selectedStudentTags || selectedStudentTags
+        },
+        true
+      );
+      const opt = recomputed.data.optimal_point || {};
+      setCalculationResult({
+        optimalPoint: opt.name || session.optimalPoint || 'Dharmahusada',
+        optimalLat: opt.lat || -7.2685,
+        optimalLng: opt.lng || 112.76,
+        fairnessScore: opt.fairness_score || 'Sangat Adil',
+        timeDiff: `${opt.max_diff_minutes ?? 3} menit`,
+        minDuration: `${opt.min_duration_minutes ?? 11} menit`,
+        maxDuration: `${opt.max_duration_minutes ?? 14} menit`,
+        routes: (recomputed.data.participant_routes || []).map((r, i) => ({
+          name: `${r.name} (${r.address || 'Lokasi'})`,
+          duration: r.duration,
+          distance: r.distance,
+          distNum: parseFloat(r.distance) || 3.5,
+          color: restoredParticipants[i]?.color || 'bg-indigo-600'
+        })),
+        recommendations: recomputed.data.recommendations?.length
+          ? recomputed.data.recommendations
+          : DEFAULT_RECOMMENDATIONS,
+        isSimulated: true,
+        fallbackReason: null
+      });
+    }
+
     setActiveTab('results');
     resetMapZoom();
   };
@@ -598,12 +772,12 @@ Dihitung adil menggunakan TengahIn.`;
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveTab(t.key)}
-                className={`relative py-3 text-left px-4 transition-colors ${i > 0 ? 'border-l-2 border-ink' : ''} ${
+                className={`relative py-3 text-left px-2.5 sm:px-3.5 transition-colors ${i > 0 ? 'border-l-2 border-ink' : ''} ${
                   active ? 'bg-ink text-paper' : 'hover:bg-paper-200'
                 }`}
               >
                 <span className={`block font-mono text-[10px] ${active ? 'text-signal' : 'text-ink-500'}`}>{t.num}</span>
-                <span className="block text-sm font-semibold truncate">{t.label}</span>
+                <span className="block text-[13px] sm:text-sm font-semibold truncate">{t.label}</span>
               </button>
             );
           })}
@@ -750,7 +924,7 @@ Dihitung adil menggunakan TengahIn.`;
               </section>
 
               {/* Preferences */}
-              <section className="px-4 py-6 border-t-2 border-ink/10 flex flex-col gap-5">
+              <section className="px-4 pt-6 pb-8 border-t-2 border-ink/10 flex flex-col gap-5">
                 <h3 className="font-display font-bold text-lg">Preferensi</h3>
 
                 <Field label="Berangkat naik">
@@ -830,22 +1004,31 @@ Dihitung adil menggunakan TengahIn.`;
 
           {/* ---------- LOADING ---------- */}
           {isLoading && (
-            <div className="p-6 animate-fade-in">
+            <div className="p-6">
               <p className="eyebrow mb-3">{forceSimulation ? 'Simulasi lokal' : 'Backend live'}</p>
               <h4 className="font-display font-bold text-2xl leading-tight">Lagi nyari titik yang adil…</h4>
               {!forceSimulation && (
-                <p className="mt-2 text-xs text-ink-500">Ngecek rute asli lewat OSRM, bisa makan waktu 1–3 menit.</p>
+                <p className="mt-2 text-xs text-ink-500">Ngecek rute asli lewat OSRM, biasanya ±3–10 detik.</p>
               )}
-              <ul className="mt-6 space-y-3 font-mono text-xs">
+              <ul className="mt-6 space-y-3 font-mono text-xs text-ink">
                 {['Ngitung titik tengah awal', 'Ngecek rute jalan tiap orang', 'Geser titik, kurangi selisih', 'Nyari tempat di sekitarnya'].map(
-                  (s, i) => (
-                    <li key={s} className="flex items-center gap-3" style={{ animation: `fadeIn .3s ${i * 0.25}s both` }}>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      {s}
+                  (s) => (
+                    <li key={s} className="flex items-center gap-3">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-signal" />
+                      <span>{s}</span>
                     </li>
                   )
                 )}
               </ul>
+              {!forceSimulation && (
+                <button
+                  type="button"
+                  onClick={handleCancelLiveToSimulation}
+                  className="btn-ghost w-full mt-6 !py-2 text-xs"
+                >
+                  Batalkan &amp; pakai simulasi cepat
+                </button>
+              )}
             </div>
           )}
 
@@ -915,10 +1098,16 @@ Dihitung adil menggunakan TengahIn.`;
                             style={{ width: `${(mins / maxRouteMins) * 100}%`, background: lineColor(rIdx) }}
                           />
                         </div>
-                        <div className="mt-1.5 flex gap-4 font-mono text-[11px] text-ink-500">
+                        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-ink-500">
                           <span>{route.distance}</span>
-                          <span className="inline-flex items-center gap-1"><Fuel className="w-3 h-3" />Rp {gasCost.toLocaleString('id-ID')}</span>
-                          <span>ojol ~Rp {ojolCost.toLocaleString('id-ID')}</span>
+                          {transportMode === 'driving' ? (
+                            <>
+                              <span className="inline-flex items-center gap-1"><Fuel className="w-3 h-3" />Rp {gasCost.toLocaleString('id-ID')}</span>
+                              <span>ojol ~Rp {ojolCost.toLocaleString('id-ID')}</span>
+                            </>
+                          ) : (
+                            <span>{transportMode === 'cycling' ? 'Naik sepeda · bebas bensin' : 'Jalan kaki · bebas bensin'}</span>
+                          )}
                         </div>
                       </li>
                     );
@@ -1088,9 +1277,9 @@ Dihitung adil menggunakan TengahIn.`;
               transform: `scale(${mapScale}) translate(${mapTranslate.x}px, ${mapTranslate.y}px)`,
               transformOrigin: 'center center'
             }}
-            className="absolute inset-0 map-grid transition-transform duration-500 ease-out select-none"
+            className="absolute inset-0 map-grid transition-transform duration-500 ease-out select-none p-4"
           >
-            <svg className="w-full h-full" viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid slice" aria-label="Peta skema titik temu">
+            <svg className="w-full h-full" viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid meet" aria-label="Peta skema titik temu">
               <path d="M560 0 C 520 200, 640 420, 580 800" stroke="#BFD3DA" strokeWidth="36" fill="none" />
               {[
                 'M820 520 H640 Q600 520 570 480 L480 390',

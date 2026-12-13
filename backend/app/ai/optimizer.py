@@ -1,6 +1,7 @@
+import asyncio
 import math
 import numpy as np
-from typing import List, Tuple, Callable, Awaitable, Dict, Any
+from typing import List, Tuple, Callable, Awaitable, Dict, Any, Optional
 
 # Konstanta konversi meter ke derajat koordinat (aproksimasi di sekitar ekuator/Indonesia)
 METERS_PER_DEGREE_LAT = 111_320.0
@@ -77,36 +78,70 @@ def generate_neighbors(lat: float, lng: float, step_meters: float) -> List[Tuple
 
 async def optimize_meeting_point(
     participants_coords: List[Tuple[float, float]],
-    route_calculator: Callable[[List[Tuple[float, float]], Tuple[float, float]], Awaitable[List[float]]],
-    max_iterations: int = 20,
-    step_sizes_meters: List[float] = None,
+    route_calculator: Optional[
+        Callable[[List[Tuple[float, float]], Tuple[float, float]], Awaitable[List[float]]]
+    ] = None,
+    max_iterations: int = 12,
+    step_sizes_meters: Optional[List[float]] = None,
     convergence_threshold_sec: float = 60.0,
     alpha: float = 0.5,
+    batch_route_calculator: Optional[
+        Callable[[List[Tuple[float, float]], List[Tuple[float, float]]], Awaitable[List[List[float]]]]
+    ] = None,
 ) -> Dict[str, Any]:
     """
     Algoritma Hill Climbing untuk mencari titik temu optimal dengan Minimax Fairness.
 
-    Args:
-        participants_coords: List tuple (lat, lng) masing-masing peserta.
-        route_calculator: Fungsi async(participants, target_point) -> List[durasi_detik].
-        max_iterations: Batas maksimal iterasi Hill Climbing.
-        step_sizes_meters: Daftar ukuran langkah pencarian (default: [500.0, 250.0]).
-        convergence_threshold_sec: Berhenti jika selisih waktu sudah di bawah ambang ini (< 1 menit).
-        alpha: Bobot standar deviasi pada fungsi objektif.
+    Menggunakan strategi coarse-to-fine (satu ukuran langkah per iterasi),
+    cache koordinat, serta evaluasi batch agar latensi OSRM jauh lebih cepat.
     """
     if step_sizes_meters is None:
         step_sizes_meters = [500.0, 250.0]
 
+    if batch_route_calculator is None and route_calculator is None:
+        raise ValueError("Minimal salah satu route_calculator atau batch_route_calculator harus diberikan.")
+
+    coord_cache: Dict[Tuple[float, float], List[float]] = {}
+
+    def _cache_key(coord: Tuple[float, float]) -> Tuple[float, float]:
+        return (round(coord[0], 4), round(coord[1], 4))
+
+    async def _evaluate_many(targets: List[Tuple[float, float]]) -> List[List[float]]:
+        uncached_indices: List[int] = []
+        uncached_targets: List[Tuple[float, float]] = []
+        seen_uncached: Dict[Tuple[float, float], int] = {}
+
+        for idx, target in enumerate(targets):
+            key = _cache_key(target)
+            if key not in coord_cache and key not in seen_uncached:
+                seen_uncached[key] = len(uncached_targets)
+                uncached_targets.append(target)
+                uncached_indices.append(idx)
+
+        if uncached_targets:
+            if batch_route_calculator is not None:
+                batch_durations = await batch_route_calculator(participants_coords, uncached_targets)
+            else:
+                batch_durations = await asyncio.gather(
+                    *(route_calculator(participants_coords, t) for t in uncached_targets)
+                )
+
+            for target, durations in zip(uncached_targets, batch_durations):
+                coord_cache[_cache_key(target)] = durations
+
+        return [coord_cache[_cache_key(target)] for target in targets]
+
     # 1. Mulai dari titik awal Centroid
     current_point = calculate_centroid(participants_coords)
-    current_times = await route_calculator(participants_coords, current_point)
+    current_times = (await _evaluate_many([current_point]))[0]
     current_metrics = calculate_fairness_cost(current_times, alpha=alpha)
 
     initial_point = current_point
     initial_metrics = current_metrics.copy()
     iterations_done = 0
+    step_idx = 0
 
-    # 2. Iterasi Hill Climbing
+    # 2. Iterasi Hill Climbing (Coarse-to-fine + Batch evaluation)
     for iteration in range(1, max_iterations + 1):
         iterations_done = iteration
 
@@ -114,27 +149,29 @@ async def optimize_meeting_point(
         if current_metrics["disparity"] < convergence_threshold_sec:
             break
 
+        step_m = step_sizes_meters[step_idx]
+        neighbors = generate_neighbors(current_point[0], current_point[1], step_m)
+        neighbors_times = await _evaluate_many(neighbors)
+
         best_neighbor = None
         best_neighbor_metrics = current_metrics
         best_neighbor_times = current_times
 
-        # Eksplorasi tetangga pada setiap radius step_size
-        for step_m in step_sizes_meters:
-            neighbors = generate_neighbors(current_point[0], current_point[1], step_m)
-            for candidate in neighbors:
-                candidate_times = await route_calculator(participants_coords, candidate)
-                candidate_metrics = calculate_fairness_cost(candidate_times, alpha=alpha)
-
-                if candidate_metrics["cost"] < best_neighbor_metrics["cost"]:
-                    best_neighbor = candidate
-                    best_neighbor_metrics = candidate_metrics
-                    best_neighbor_times = candidate_times
+        for candidate, candidate_times in zip(neighbors, neighbors_times):
+            candidate_metrics = calculate_fairness_cost(candidate_times, alpha=alpha)
+            if candidate_metrics["cost"] < best_neighbor_metrics["cost"] - 1.0:
+                best_neighbor = candidate
+                best_neighbor_metrics = candidate_metrics
+                best_neighbor_times = candidate_times
 
         # Jika ada tetangga yang lebih baik, pindah ke titik tersebut
         if best_neighbor is not None:
             current_point = best_neighbor
             current_metrics = best_neighbor_metrics
             current_times = best_neighbor_times
+        elif step_idx + 1 < len(step_sizes_meters):
+            # Perhalus radius langkah ke ukuran berikutnya
+            step_idx += 1
         else:
             # Local optimum tercapai (tidak ada tetangga yang lebih baik)
             break

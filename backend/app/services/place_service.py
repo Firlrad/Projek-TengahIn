@@ -1,5 +1,6 @@
 import math
-from typing import Any, Dict, List
+import time
+from typing import Any, Dict, List, Tuple
 import httpx
 
 OVERPASS_URLS = [
@@ -13,9 +14,12 @@ NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search"
 CATEGORY_OSM_TAGS = {
     "cafe": '["amenity"="cafe"]',
     "restaurant": '["amenity"="restaurant"]',
+    "park": '["leisure"="park"]',
     "library": '["amenity"="library"]',
     "coworking": '["amenity"="coworking_space"]',
 }
+
+CACHE_TTL_SECONDS = 300.0
 
 
 def _haversine_distance_meters(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
@@ -39,8 +43,23 @@ def _parse_address(tags: Dict[str, Any]) -> str:
 
 
 class PlaceService:
-    def __init__(self, timeout: float = 10.0):
+    def __init__(self, timeout: float = 5.0):
         self.timeout = timeout
+        self._client: httpx.AsyncClient | None = None
+        self._cache: Dict[Tuple[float, float, int, str], Tuple[float, List[Dict[str, Any]]]] = {}
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(
+                timeout=self.timeout,
+                limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+            )
+        return self._client
+
+    async def close(self) -> None:
+        if self._client is not None and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
 
     async def _search_nominatim_fallback(
         self,
@@ -55,8 +74,9 @@ class PlaceService:
         delta = effective_radius / 111000.0
         viewbox = f"{lng - delta},{lat + delta},{lng + delta},{lat - delta}"
 
+        query_term = "taman" if category.lower() == "park" else category
         params = {
-            "q": category,
+            "q": query_term,
             "format": "json",
             "limit": 10,
             "viewbox": viewbox,
@@ -64,20 +84,21 @@ class PlaceService:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.get(
-                    NOMINATIM_SEARCH_URL,
-                    params=params,
-                    headers={"User-Agent": "TengahIn-Backend/1.0"},
-                )
-                response.raise_for_status()
-                results = response.json()
+            client = self._get_client()
+            response = await client.get(
+                NOMINATIM_SEARCH_URL,
+                params=params,
+                headers={"User-Agent": "TengahIn-Backend/1.0"},
+            )
+            response.raise_for_status()
+            results = response.json()
         except Exception as e:
             print(f"[PlaceService] Nominatim fallback error: {e}")
             return []
 
         places: List[Dict[str, Any]] = []
         seen_names = set()
+        is_park = category.lower() == "park"
 
         for item in results:
             display_name = item.get("display_name", "")
@@ -90,7 +111,7 @@ class PlaceService:
             seen_names.add(name)
 
             name_lower = name.lower()
-            is_budget = any(k in name_lower for k in ("warkop", "kopi", "warung", "angkringan"))
+            is_budget = True if is_park else any(k in name_lower for k in ("warkop", "kopi", "warung", "angkringan"))
 
             places.append(
                 {
@@ -100,10 +121,10 @@ class PlaceService:
                     "distance_meters": _haversine_distance_meters(lat, lng, p_lat, p_lng),
                     "category": category,
                     "address": display_name,
-                    "has_wifi": True,  # Default estimasi untuk kafe/coworking
-                    "has_power_sockets": True,
+                    "has_wifi": False if is_park else True,
+                    "has_power_sockets": False if is_park else True,
                     "is_budget_friendly": is_budget,
-                    "is_24_hours": False,
+                    "is_24_hours": is_park,
                 }
             )
 
@@ -121,10 +142,15 @@ class PlaceService:
         Mencari POI di sekitar (lat, lng) menggunakan Overpass API.
         Jika Overpass gagal/kosong, otomatis beralih ke Nominatim API.
         """
+        cache_key = (round(lat, 3), round(lng, 3), int(radius), category.lower())
+        cached = self._cache.get(cache_key)
+        if cached and (time.monotonic() - cached[0]) < CACHE_TTL_SECONDS:
+            return [item.copy() for item in cached[1]]
+
         osm_filter = CATEGORY_OSM_TAGS.get(category.lower(), '["amenity"="cafe"]')
 
         overpass_query = f"""
-        [out:json][timeout:10];
+        [out:json][timeout:5];
         (
           node{osm_filter}(around:{radius},{lat},{lng});
           way{osm_filter}(around:{radius},{lat},{lng});
@@ -133,17 +159,17 @@ class PlaceService:
         """
 
         data = None
-        for url in OVERPASS_URLS:
+        client = self._get_client()
+        for url in OVERPASS_URLS[:2]:
             try:
-                async with httpx.AsyncClient(timeout=self.timeout) as client:
-                    response = await client.post(
-                        url,
-                        data={"data": overpass_query},
-                        headers={"User-Agent": "TengahIn-Backend/1.0"},
-                    )
-                    response.raise_for_status()
-                    data = response.json()
-                    break
+                response = await client.post(
+                    url,
+                    data={"data": overpass_query},
+                    headers={"User-Agent": "TengahIn-Backend/1.0"},
+                )
+                response.raise_for_status()
+                data = response.json()
+                break
             except Exception as e:
                 print(f"[PlaceService] Gagal di {url}: {e}")
 
@@ -199,4 +225,5 @@ class PlaceService:
             places = await self._search_nominatim_fallback(lat, lng, radius, category)
 
         places.sort(key=lambda x: x["distance_meters"])
+        self._cache[cache_key] = (time.monotonic(), [item.copy() for item in places])
         return places
